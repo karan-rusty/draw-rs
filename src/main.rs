@@ -1,32 +1,38 @@
+mod app;
+mod canvas;
+mod ui;
+
 use std::io::stdout;
+use std::time::Duration;
 
 use crossterm::{
-    event::{self, Event, KeyCode, KeyEventKind},
+    event::{self, Event, KeyCode, KeyEvent, KeyEventKind},
     execute,
     terminal::{EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode},
 };
 
-use ratatui::{
-    Terminal,
-    backend::CrosstermBackend,
-    layout::{Constraint, Layout, Rect},
-    style::{Color, Modifier, Style},
-    text::{Line, Span},
-    widgets::{Block, BorderType, Paragraph},
-};
+use ratatui::{Terminal, backend::CrosstermBackend};
+
+use app::App;
 
 fn main() -> std::io::Result<()> {
     enable_raw_mode()?;
     execute!(stdout(), EnterAlternateScreen)?;
     let mut terminal = Terminal::new(CrosstermBackend::new(stdout()))?;
+    let mut app = App::new();
 
     loop {
-        terminal.draw(ui)?;
+        terminal.draw(|frame| ui::draw(frame, &mut app))?;
 
-        if let Event::Key(key) = event::read()? {
-            if key.kind == KeyEventKind::Press && key.code == KeyCode::Char('q') {
-                break;
+        if event::poll(Duration::from_millis(80))? {
+            match event::read()? {
+                Event::Key(key) if key.kind == KeyEventKind::Press => handle_key(&mut app, key),
+                Event::Resize(_, _) => {}
+                _ => {}
             }
+        }
+        if app.quit {
+            break;
         }
     }
 
@@ -36,63 +42,13 @@ fn main() -> std::io::Result<()> {
     Ok(())
 }
 
-fn ui(frame: &mut ratatui::Frame) {
-    let area = frame.area();
-    let [header, body, footer] = Layout::vertical([
-        Constraint::Length(3),
-        Constraint::Min(0),
-        Constraint::Length(2),
-    ])
-    .areas(area);
-
-    let logo = Line::from(vec![
-        Span::styled(" ▓▒░ ", Style::default().fg(Color::Rgb(245, 169, 127))),
-        Span::styled(
-            "s m u d g e",
-            Style::default()
-                .fg(Color::Rgb(238, 212, 159))
-                .add_modifier(Modifier::BOLD),
-        ),
-        Span::styled(" ░▒▓", Style::default().fg(Color::Rgb(245, 169, 127))),
-        Span::styled(
-            "   a tiny terminal sketchpad",
-            Style::default().fg(Color::Rgb(110, 110, 120)),
-        ),
-    ]);
-    frame.render_widget(Paragraph::new(logo), header);
-
-    let [tools, canvas, palette] = Layout::horizontal([
-        Constraint::Length(20),
-        Constraint::Min(20),
-        Constraint::Length(26),
-    ])
-    .areas(body);
-
-    render_panel(frame, tools, "tools", "✎ pencil\n/ line\n▭ rect\n◯ circle");
-    render_panel(frame, canvas, "canvas", "");
-    render_panel(frame, palette, "ink", "██  ██  ██  ██");
-
-    let hints = Line::from(vec![
-        Span::styled(" q", Style::default().fg(Color::Rgb(238, 212, 159))),
-        Span::styled(" quit ", Style::default().fg(Color::Rgb(110, 110, 120))),
-        Span::styled("?: ", Style::default().fg(Color::Rgb(238, 212, 159))),
-        Span::styled("help", Style::default().fg(Color::Rgb(110, 110, 120))),
-    ]);
-    frame.render_widget(Paragraph::new(hints), footer);
-}
-
-fn render_panel(frame: &mut ratatui::Frame, area: Rect, title: &str, text: &str) {
-    let block = Block::bordered()
-        .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(Color::Rgb(62, 62, 74)))
-        .title(Span::styled(
-            format!(" {} ", title),
-            Style::default().fg(Color::Rgb(158, 158, 172)),
-        ));
-    let inner = block.inner(area);
-    frame.render_widget(block, area);
-    frame.render_widget(
-        Paragraph::new(text).style(Style::default().fg(Color::Rgb(190, 190, 200))),
-        inner,
-    );
+fn handle_key(app: &mut App, key: KeyEvent) {
+    match key.code {
+        KeyCode::Char('q') | KeyCode::Esc => app.quit = true,
+        KeyCode::Left | KeyCode::Char('h') => app.move_cursor(-1, 0),
+        KeyCode::Right | KeyCode::Char('l') => app.move_cursor(1, 0),
+        KeyCode::Up | KeyCode::Char('k') => app.move_cursor(0, -1),
+        KeyCode::Down | KeyCode::Char('j') => app.move_cursor(0, 1),
+        _ => {}
+    }
 }
