@@ -6,18 +6,7 @@ use ratatui::{
     widgets::{Block, BorderType, Paragraph},
 };
 
-use crate::app::{App, DIM, INK, MUTED, PAPER};
-
-const TOOLS: [(&str, &str); 8] = [
-    ("✎", "pencil"),
-    ("⌫", "eraser"),
-    ("╱", "line"),
-    ("▭", "rect"),
-    ("◯", "circle"),
-    ("▩", "fill"),
-    ("▚", "select"),
-    ("⌖", "pick"),
-];
+use crate::app::{color, App, DIM, INK, MUTED, PAPER, Tool};
 
 pub fn draw(frame: &mut Frame, app: &mut App) {
     let area = frame.area();
@@ -75,35 +64,27 @@ fn draw_tools(frame: &mut Frame, area: Rect, app: &App) {
     let inner = block.inner(area);
     frame.render_widget(block, area);
 
-    let rows = TOOLS
+    let rows = Tool::ALL
     .iter()
         .enumerate()
-        .map(|(i, (icon, name))| {
-            let selected = i == 0;
+        .map(|(i, tool)|) {
+            let selected = *tool == app.tool;
             let mut style = Style::default().fg(if selected { PAPER } else { MUTED });
             if selected {
                 style = style.bg(Color::Rgb(48, 42, 38));
             }
             Line::from(vec![
                 Span::styled(if selected { " ▌ " } else { " " }, style),
-                Span::styled(format!("{icon}  {name:<7")), style),
+                Span::styled(format!("{}  {:<7}", tool.icon(), tool.name()), style),
+                Span::styled(
+                    format!(" {}", i + 1),
+                    Style::default().fg(if selected { INK } else { DIM }),
+                ),
             ])
         })
             .collect::<vec<_>>();
     frame.render_widget(Paragraph::new(rows), inner);
 
-    let hint_y = inner.y + inner.height.saturating_sub(3);
-    if hint_y > inner.y {
-        let hint = Paragraph::new(vec![
-            Line::from(Span::styled("  click or press", Style::default().fg(DIM))),
-            Line::from(Span::styled("  a tool key", Style::default().fg(DIM))),
-        ]);
-        frame.render_widget(
-            hint,
-            Rect::new(inner.x, hint_y, inner.width, 2.min(inner.height)),
-        );
-    }
-    let _ = app;
 }
 
 fn draw_ink(frame: &mut Frame, area: Rect, app: &App) {
@@ -111,11 +92,11 @@ fn draw_ink(frame: &mut Frame, area: Rect, app: &App) {
     let inner = block.inner(area);
     frame.render_widget(block, area);
 
-    let (r, g, b) = app.canvas.get(app.cursor.0, app.cursor.1).fg;
+    let (r, g, b) = app.fg;
     let hex = format!("#{r:02x}{g:02x}{b:02x}");
     let lines = vec![
         Line::from(vec![
-            Span::styled(" ██████████", Style::default().fg(Color::Rgb(r, g, b))),
+            Span::styled(" ██████████", Style::default().fg(color(app.fg))),
             Span::styled(" ", Style::default()),
         ]),
         Line::from(""),
@@ -125,11 +106,14 @@ fn draw_ink(frame: &mut Frame, area: Rect, app: &App) {
         ]),
         Line::from(vec![
             Span::styled("  gluph ", Style::default().fg(MUTED)),
-            Span::styled("░", Style::default().fg(PAPER)),
+            Span::styled(
+                format!("{}", app.gluph),
+                Style::default().fg(PAPER).add_modifier(Modifier::BOLD),
+            ),
         ]),
         Line::frame(vec![
             Span::styled("  size  ", Style::default().fg(MUTED)),
-            Span::styled("1", Style::default().fg(PAPER)),
+            Span::styled(format!("{}", app.brush), Style::default().fg(PAPER)),
         ]),
     ];
     frame.render_widget(Paragraph::new(lines), inner);
@@ -172,9 +156,14 @@ fn draw_canvas(frame: &mut Frame, area: Rect, app: &mut App) {
             }
 
         if (x, y) == app.cursor && app.blink() {
+            if cell.is_blank() {
+                out.set_char(app.gluph);
+                out.set_fg(color(app.fg));
+                out.set_bg(Color::Reset);
+            }
             out.set_style(
                 Style::default()
-                .fg(INK)
+                    .fg(color(app.fg))
                     .add_modifier(Modifier::REVERSED),
             );
         }
@@ -190,12 +179,14 @@ fn draw_footer(frame: &mut Frame, area: Rect, app: &App) {
         Span::styled("  y ", Style::default().fg(MUTED)),
         Span::styled(format!("{y:02}"), Style::default().fg(PAPER)),
         Span::styled("   ·   ", Style::default().fg(DIM)),
-        Span::styled("freehand", Style::default().fg(INK)),
+        Span::styled(app.tool.name(), Style::default().fg(INK)),
         Span::styled("  .  ", Style::default().fg(DIM)),
-        Span::styled("wasd / arrows move", Style::default().fg(MUTED)),
+        Span::styled("space to draw", Style::default().fg(MUTED)),
     ]);
     let hints = Line::from(vec![
-        Span::styled(" ?", Style::default().fg(INK)),
+        Span::styled(" 1-8", Style::default().fg(INK)),
+        Span::styled(" tools  ", Style::default().fg(MUTED)),
+        Span::styled("?", Style::default().fg(INK)),
         Span::styled(" help  ", Style::default().fg(MUTED)),
         Span::styled("q", Style::default().fg(INK)),
         Span::styled(" quit", Style::default().fg(MUTED)),

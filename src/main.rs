@@ -6,14 +6,14 @@ use std::io::stdout;
 use std::time::Duration;
 
 use crossterm::{
-    event::{self, Event, KeyCode, KeyEvent, KeyEventKind},
+    event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers},
     execute,
     terminal::{EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode},
 };
 
 use ratatui::{Terminal, backend::CrosstermBackend};
 
-use app::App;
+use app::{App, Tool};
 
 fn main() -> std::io::Result<()> {
     enable_raw_mode()?;
@@ -43,12 +43,21 @@ fn main() -> std::io::Result<()> {
 }
 
 fn handle_key(app: &mut App, key: KeyEvent) {
+    if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('c') {
+        app.quit = true;
+        return;
+    }
     match key.code {
-        KeyCode::Char('q') | KeyCode::Esc => app.quit = true,
-        KeyCode::Left | KeyCode::Char('h') => app.move_cursor(-1, 0),
-        KeyCode::Right | KeyCode::Char('l') => app.move_cursor(1, 0),
-        KeyCode::Up | KeyCode::Char('k') => app.move_cursor(0, -1),
-        KeyCode::Down | KeyCode::Char('j') => app.move_cursor(0, 1),
+        KeyCode::Char('q') => app.quit = true,
+        KeyCode::Left => app.move_cursor(-1, 0),
+        KeyCode::Right => app.move_cursor(1, 0),
+        KeyCode::Up => app.move_cursor(0, -1),
+        KeyCode::Down => app.move_cursor(0, 1),
+        KeyCode::Char(' ') => app.stamp(),
+        KeyCode::Char(c @ '1'..='8') => {
+            let i = c as usize - '1' as usize;
+            app.tool = Tool::ALL[i];
+        }
         _ => {}
     }
 }
