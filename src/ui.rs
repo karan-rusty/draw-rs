@@ -6,7 +6,7 @@ use ratatui::{
     widgets::{Block, BorderType, Paragraph},
 };
 
-use crate::app::{color, App, DIM, INK, MUTED, PAPER, Tool};
+use crate::app::{color, App, DIM, INK, MUTED, PALETTE, PAPER, Tool};
 
 pub fn draw(frame: &mut Frame, app: &mut App) {
     let area = frame.area();
@@ -66,8 +66,7 @@ fn draw_tools(frame: &mut Frame, area: Rect, app: &App) {
 
     let rows = Tool::ALL
     .iter()
-        .enumerate()
-        .map(|(i, tool)|) {
+        .map(|tool|) {
             let selected = *tool == app.tool;
             let mut style = Style::default().fg(if selected { PAPER } else { MUTED });
             if selected {
@@ -77,7 +76,7 @@ fn draw_tools(frame: &mut Frame, area: Rect, app: &App) {
                 Span::styled(if selected { " ▌ " } else { " " }, style),
                 Span::styled(format!("{}  {:<7}", tool.icon(), tool.name()), style),
                 Span::styled(
-                    format!(" {}", i + 1),
+                    format!(" {}", tool.key()),
                     Style::default().fg(if selected { INK } else { DIM }),
                 ),
             ])
@@ -94,28 +93,48 @@ fn draw_ink(frame: &mut Frame, area: Rect, app: &App) {
 
     let (r, g, b) = app.fg;
     let hex = format!("#{r:02x}{g:02x}{b:02x}");
-    let lines = vec![
-        Line::from(vec![
-            Span::styled(" ██████████", Style::default().fg(color(app.fg))),
-            Span::styled(" ", Style::default()),
-        ]),
-        Line::from(""),
-        Line::from(vec![
-            Span::styled("  color ", Style::default().fg(MUTED)),
-            Span::styled(hex, Style::default().fg(PAPER)),
-        ]),
-        Line::from(vec![
-            Span::styled("  gluph ", Style::default().fg(MUTED)),
-            Span::styled(
-                format!("{}", app.gluph),
-                Style::default().fg(PAPER).add_modifier(Modifier::BOLD),
-            ),
-        ]),
-        Line::frame(vec![
-            Span::styled("  size  ", Style::default().fg(MUTED)),
-            Span::styled(format!("{}", app.brush), Style::default().fg(PAPER)),
-        ]),
-    ];
+    let mut lines = Vec::new();
+
+    for row in 0..2 {
+        let mut spans = vec![Span::styled(" ", Style::default())];
+        for col in 0..8 {
+            let index = row * 8 + col;
+            let rgb = PALETTE[index];
+            let selected = app.fg == rgb;
+            let style = Style::default()
+                .fg(color(rgb))
+                .add_modifier(if selected {
+                    Modifier::REVERSED
+                } else {
+                        Modifier::empty()
+                    });
+            spans.push(Span::styled(" ", Style::default()));
+        }
+    }
+    lines.push(Line::from(spans));
+}
+
+lines.push(Line::from(""));
+lines.push(Line::from(vec![
+    Span::styled("  fg    ", Style::default().fg(MUTED)),
+    Span::styled(hex, Style::default().fg(PAPER)),
+]));
+lines.push(Line::from(vec![
+    Span::styled("  glyph ", Style::default().fg(MUTED)),
+    Span::styled(
+        format!("{}", app.glyph),
+        Style::default().fg(PAPER).add_modifier(Modifier::BOLD),
+    ),
+]));
+lines.push(Line::from(vec![
+    Span::styled("  size  ", Style::default().fg(MUTED)),
+    Span::styled(format!("{}", app.brush), Style::default().fg(PAPER)),
+]));
+lines.push(Line::from(""));
+lines.push(Line::from(Span::styled(
+    "  1-8 / shift+1-8",
+    Style::default().fg(DIM),
+)));
     frame.render_widget(Paragraph::new(lines), inner);
 }
 
@@ -184,7 +203,7 @@ fn draw_footer(frame: &mut Frame, area: Rect, app: &App) {
         Span::styled("space to draw", Style::default().fg(MUTED)),
     ]);
     let hints = Line::from(vec![
-        Span::styled(" 1-8", Style::default().fg(INK)),
+        Span::styled(" p e l r c g s i", Style::default().fg(INK)),
         Span::styled(" tools  ", Style::default().fg(MUTED)),
         Span::styled("?", Style::default().fg(INK)),
         Span::styled(" help  ", Style::default().fg(MUTED)),

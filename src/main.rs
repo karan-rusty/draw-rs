@@ -54,10 +54,23 @@ fn handle_key(app: &mut App, key: KeyEvent) {
         KeyCode::Up => app.move_cursor(0, -1),
         KeyCode::Down => app.move_cursor(0, 1),
         KeyCode::Char(' ') => app.stamp(),
-        KeyCode::Char(c @ '1'..='8') => {
-            let i = c as usize - '1' as usize;
-            app.tool = Tool::ALL[i];
-        }
+        KeyCode::Char('p') => app.set_tool(Tool::Pencil),
+        KeyCode::Char('e') => app.set_tool(Tool::Eraser),
+        KeyCode::Char('l') => app.set_tool(Tool::Line),
+        KeyCode::Char('r') => app.set_tool(Tool::Rect),
+        KeyCode::Char('c') => app.set_tool(Tool::Circle),
+        KeyCode::Char('g') => app.set_tool(Tool::Fill),
+        KeyCode::Char('s') => app.set_tool(Tool::Select),
+        KeyCode::Char('i') => app.set_tool(Tool::Picker),
+        KeyCode::Char(c @ '1'..='8') => app.set_ink(c as usize - '1' as usize),
+        KeyCode::Char('!') => app.set_ink(8),
+        KeyCode::Char('@') => app.set_ink(9),
+        KeyCode::Char('#') => app.set_ink(10),
+        KeyCode::Char('$') => app.set_ink(11),
+        KeyCode::Char('%') => app.set_ink(12),
+        KeyCode::Char('^') => app.set_ink(13),
+        KeyCode::Char('&') => app.set_ink(14),
+        KeyCode::Char('*') => app.set_ink(15),
         _ => {}
     }
 }

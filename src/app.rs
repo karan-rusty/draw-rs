@@ -9,6 +9,25 @@ pub const PAPER: Color = Color::Rgb(232, 232, 232);
 pub const MUTED: Color = Color::Rgb(110, 110, 122);
 pub const DIM: Color = Color::Rgb(62, 62, 74);
 
+pub const PALETTE: [Rgb; 16] = [
+    (245, 169, 127),
+    (238, 212, 159),
+    (166, 209, 137),
+    (139, 213, 202),
+    (137, 180, 250),
+    (202, 158, 230),
+    (243, 139, 168),
+    (232, 232, 232),
+    (205, 124, 88),
+    (194, 158, 90),
+    (112, 166, 86),
+    (78, 160, 148),
+    (82, 128, 196),
+    (132, 98, 162),
+    (174, 80, 114),
+    (108, 108, 122),
+]
+
 pub fn color(rgb: Rgb) -> Color {
     Color::Rgb(rgb.0, rgb.1, rgb.2)
 }
@@ -61,7 +80,21 @@ impl Tool {
             Tool::Picker => "⌖",
         }
     }
+
+    pub fn key(self) -> char {
+        match self {
+            Tool::Pencil => 'p',
+            Tool::Eraser => 'e',
+            Tool::Line => 'l',
+            Tool::Rect => 'r',
+            Tool::Circle => 'c',
+            Tool::Fill => 'g',
+            Tool::Select => 's',
+            Tool::Picker => 'i',
+        }
+    }
 }
+
 
 pub struct App {
     pub canvas: Canvas,
@@ -82,7 +115,7 @@ impl App {
             cursor: (32, 9),
             canvas_rect: React::default(),
             tool: Tool::Pencil,
-            fg: (245, 169, 127),
+            fg: PALETTE[0],
             glyph: '█'
             brush: 1,
             quit: false,
@@ -100,6 +133,16 @@ impl App {
         let x = (self.cursor.0 as i32 + dx).clamp(0, self.canvas.width.saturating_sub(1) as i32);
         let y = (self.cursor.1 as i32 + dy).clamp(0, self.canvas.height.saturating_sub(1) as i32);
         self.cursor = (x as u16, y as u16);
+    }
+
+    pub fn set_tool(&mut self, tool: Tool) {
+        self.tool = tool;
+    }
+
+    pub fn set_ink(&mut self, index: usize) {
+        if let Some(rgb) = PALETTE.get(index) {
+            self.fg = *rgb;
+        }
     }
 
     pub fn stamp(&mut self) {
