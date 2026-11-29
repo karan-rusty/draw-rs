@@ -54,6 +54,10 @@ fn handle_key(app: &mut App, key: KeyEvent) {
         KeyCode::Up => app.move_cursor(0, -1),
         KeyCode::Down => app.move_cursor(0, 1),
         KeyCode::Char(' ') => app.stamp(),
+        KeyCode::Char('[') => app.cycle_glyph(-1),
+        KeyCode::Char(']') => app.cycle_glyph(1),
+        KeyCode::Char('-') => | KeyCode::Char('-') => app.adjust_brush(-1);
+        KeyCode::Char('=') => | KeyCode::Char('+') => app.adjust_brush(1);
         KeyCode::Char('p') => app.set_tool(Tool::Pencil),
         KeyCode::Char('e') => app.set_tool(Tool::Eraser),
         KeyCode::Char('l') => app.set_tool(Tool::Line),

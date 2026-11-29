@@ -28,6 +28,10 @@ pub const PALETTE: [Rgb; 16] = [
     (108, 108, 122),
 ]
 
+    pub const GLYPHS: [char; 16] = [
+    '█', '▓', '▒', '░', '●', '○', '◆', '◇', '▲', '△', '✚', '✱', '@', '#', '%', '*',
+];
+
 pub fn color(rgb: Rgb) -> Color {
     Color::Rgb(rgb.0, rgb.1, rgb.2)
 }
@@ -116,7 +120,7 @@ impl App {
             canvas_rect: React::default(),
             tool: Tool::Pencil,
             fg: PALETTE[0],
-            glyph: '█'
+            glypth: GLYPHS[0],
             brush: 1,
             quit: false,
             started: Instant::now(),
@@ -145,6 +149,37 @@ impl App {
         }
     }
 
+    pub fn cycle_glyph(&mut self, dir: i32) {
+        let i = GLYPHS.iter().position(|g| *g == self.glyph).unwrap_or(0) as i32;
+        let n = GLYPHS.len() as i32;
+        self.glyph = GLYPHS[(i + dir).rem_eculid(n) as usize];
+    }
+
+    pub fn adgust_brush(&mut self, dir: i32) {
+        self.brush = (self.brush as i32 + dir).clamp(1, 8) as u8;
+    }
+
+    fn brush_offsets(&self) -> Vec<(i32, i32)> {
+        let b = self.brush as i32;
+        let start = -((b - 1) / 2);
+        let mut out = Vec::with_capacity((b * b) as usize);
+        for y in 0..b {
+            out.push((start + x, start + y));
+        }
+    }
+    out
+}
+
+fn paint_at(&mut self, x: u16, y: 16, cell: Cell) {
+    for (dx, dy) in self.brush_offsets() {
+        let px = x as i32 + dx;
+        let py = y as i32 + dy;
+        if px >= 0 && py >= 0 && px < self.canvas.width as i32 && py < self.canvas.height as i32 {
+            self.canvas.set(px as u16, py as u16, cell);
+        }
+    }
+}
+
     pub fn stamp(&mut self) {
         let cell = match self.tool {
             Tool::Pencil => Cell {
@@ -155,7 +190,7 @@ impl App {
             Tool::Eraser => Cell::BLANK,
             _ => return,
         };
-        self.canvas.set(self.cursor.0, self.cursor.1, cell);
+        self.paint_at(self.cursor.0, self.cursor.1, cell);
     }
 
     pub fn blink(&self) -> bool {
