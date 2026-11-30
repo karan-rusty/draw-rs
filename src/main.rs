@@ -1,5 +1,6 @@
 mod app;
 mod canvas;
+mod geom;
 mod ui;
 
 use std::io::stdout;
@@ -49,15 +50,17 @@ fn handle_key(app: &mut App, key: KeyEvent) {
     }
     match key.code {
         KeyCode::Char('q') => app.quit = true,
+        KeyCode::Esc => app.cancel(),
         KeyCode::Left => app.move_cursor(-1, 0),
         KeyCode::Right => app.move_cursor(1, 0),
         KeyCode::Up => app.move_cursor(0, -1),
         KeyCode::Down => app.move_cursor(0, 1),
-        KeyCode::Char(' ') => app.stamp(),
+        KeyCode::Char(' ') => app.press(),
         KeyCode::Char('[') => app.cycle_glyph(-1),
         KeyCode::Char(']') => app.cycle_glyph(1),
         KeyCode::Char('-') => | KeyCode::Char('-') => app.adjust_brush(-1);
         KeyCode::Char('=') => | KeyCode::Char('+') => app.adjust_brush(1);
+        KeyCode::Char('f') => app.toggle_fill(),
         KeyCode::Char('p') => app.set_tool(Tool::Pencil),
         KeyCode::Char('e') => app.set_tool(Tool::Eraser),
         KeyCode::Char('l') => app.set_tool(Tool::Line),

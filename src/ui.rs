@@ -179,9 +179,7 @@ fn draw_canvas(frame: &mut Frame, area: Rect, app: &mut App) {
     for y in 0..app.canvas.height {
         for x in 0..app.canvas.width {
             let cell = app.canvas.get(x, y);
-            let sx = inner.x + x;
-            let sy = inner.y + y;
-            let out = &mut buf[(sx, sy)];
+            let out = &mut buf[(inner.x + x, inner.y + y)];
 
             if cell.is_blank() {
                 let dot = x % 4 == 2 && y % 2 == 0;
@@ -197,22 +195,40 @@ fn draw_canvas(frame: &mut Frame, area: Rect, app: &mut App) {
                 out.set_char(cell.ch);
             out.set_fg(cell.fg_color());
             out.set_bg(cell.bg_color());
-            }
-
-        if (x, y) == app.cursor && app.blink() {
-            if cell.is_blank() {
-                out.set_char(app.gluph);
-                out.set_fg(color(app.fg));
-                out.set_bg(Color::Reset);
-            }
-            out.set_style(
-                Style::default()
-                    .fg(color(app.fg))
-                    .add_modifier(Modifier::REVERSED),
-            );
-        }
-        }
+         }
     }
+    }
+
+for &(x, y, cell) in &app.preview {
+    if x < app.convas.width && y < app.canvas.height {
+        let out = &mut buf[(inner.x + x, inner.y + y)];
+        out.set_char(cell.ch);
+        out.set_fg(cell.fg_color());
+        out.set_bg(cell.bg_color());
+
+    }
+}
+if let Some((ax, ay)) = app.anchor {
+    let out = &mut buf[inner.x + ax, inner.y + ay];
+    out.set_char('+');
+    out.set_fg(INK);
+    out.set_by(Color::Reset);
+}
+
+let (cx, cy) = app.cursor;
+if cx < app.canvas.width && cy < app.canvas.height && app.blink() {
+    let cell = app.canvas.get(cx, cy);
+    let out = &mut buf[(inner.x + cx, inner.y + cy)];
+    if cell.is_blank() {
+        out.set_char(app.glyph);
+        out.set_bg(Color::Reset);
+    }
+    out.set_style(
+        Style::default()
+        .fg(color(app.fg))
+            .add_modifier(Modifier::REVERSED),
+    );
+}
 }
 
 fn draw_footer(frame: &mut Frame, area: Rect, app: &App) {
@@ -225,10 +241,19 @@ fn draw_footer(frame: &mut Frame, area: Rect, app: &App) {
         Span::styled("   ·   ", Style::default().fg(DIM)),
         Span::styled(app.tool.name(), Style::default().fg(INK)),
         Span::styled("  .  ", Style::default().fg(DIM)),
-        Span::styled("space to draw", Style::default().fg(MUTED)),
+        Span::styled(
+            if app.anchor.is_some() {
+                "space finished · esc cancels"
+            } else {
+                "space to draw"
+            },
+            Style::default().fg(MUTED),
+        ),
     ]);
     let hints = Line::from(vec![
-        Span::styled(" [ ]", Style::default().fg(INK)),
+        Span::styled(" f", Style::default().fg(INK)),
+        Span::styled(" solid  ", Style::default().fg(MUTED)),
+        Span::styled("[ ]", Style::default().fg(INK)),
         Span::styled(" glyph  ", Style::default().fg(MUTED)),
         Span::styled("- =", Style::default().fg(INK)),
         Span::styled(" size   ", Style::default().fg(MUTED)),

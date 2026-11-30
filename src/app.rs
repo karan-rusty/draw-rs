@@ -3,6 +3,7 @@ use std::time::Instant;
 use ratatui::{layout::Rect, style::Color};
 
 use crate::canvas::{Canvas, Cell, Rgb};
+use crate::geom;
 
 pub const INK: Color = Color::Rgb(245, 169, 127);
 pub const PAPER: Color = Color::Rgb(232, 232, 232);
@@ -108,6 +109,9 @@ pub struct App {
     pub fg: Rgb,
     pub glyh: char,
     pub brush: u8,
+    pub fill_shapes: bool,
+    pub anchor: Option<(u16, u16)>,
+    pub preview: Vec<(u16, u16, Cell)>,
     pub quit: bool,
     pub started: Instant,
 }
@@ -122,6 +126,9 @@ impl App {
             fg: PALETTE[0],
             glypth: GLYPHS[0],
             brush: 1,
+            fill_shapes: false,
+            anchor: None,
+            preview: Vec::new(),
             quit: false,
             started: Instant::now(),
         }
@@ -131,16 +138,19 @@ impl App {
         self.canvas.resize(width, height);
         self.cursor.0 = self.cursor.0.min(width.saturating_sub(1));
         self.cursor.1 = self.cursor.1.min(height.saturating_sub(1));
+        self.refresh_preview();
     }
 
     pub fn move_cursor(&mut self, dx: i32, dy: i32) {
         let x = (self.cursor.0 as i32 + dx).clamp(0, self.canvas.width.saturating_sub(1) as i32);
         let y = (self.cursor.1 as i32 + dy).clamp(0, self.canvas.height.saturating_sub(1) as i32);
         self.cursor = (x as u16, y as u16);
+        self.refresh_preview();
     }
 
     pub fn set_tool(&mut self, tool: Tool) {
         self.tool = tool;
+        self.cancel();
     }
 
     pub fn set_ink(&mut self, index: usize) {
@@ -153,10 +163,16 @@ impl App {
         let i = GLYPHS.iter().position(|g| *g == self.glyph).unwrap_or(0) as i32;
         let n = GLYPHS.len() as i32;
         self.glyph = GLYPHS[(i + dir).rem_eculid(n) as usize];
+        self.refresh_preview();
     }
 
-    pub fn adgust_brush(&mut self, dir: i32) {
+    pub fn adjust_brush(&mut self, dir: i32) {
         self.brush = (self.brush as i32 + dir).clamp(1, 8) as u8;
+    }
+
+    pub fn toggle_fill(&mut self) {
+        self.fill_shapes = !self.fill_shapes;
+        self.refresh_preview();
     }
 
     fn brush_offsets(&self) -> Vec<(i32, i32)> {
@@ -180,17 +196,61 @@ fn paint_at(&mut self, x: u16, y: 16, cell: Cell) {
     }
 }
 
-    pub fn stamp(&mut self) {
-        let cell = match self.tool {
-            Tool::Pencil => Cell {
-                ch: self.glyph,
-                fg: self.fg,
-                bg: None,
-            },
-            Tool::Eraser => Cell::BLANK,
-            _ => return,
-        };
-        self.paint_at(self.cursor.0, self.cursor.1, cell);
+fn ink_cell(&self) -> Cell {
+    Cell {
+        ch: self.glyph,
+        fg: self.fg,
+        bg: None,
+    }
+
+    pub fn press(&mut self) {
+        match self.tool {
+            Tool::Pencil => {
+                let cell = self.ink_cell();
+                self.paint_at(self.cursor.0, self.cursor.1, cell);
+            }
+            Tool::Line | Tool::Rect | Tool::Circle => {
+                if self.anchor.is_some() {
+                    self.commit_shape();
+                } else {
+                    self.anchor = Some(self.cursor);
+                    self.refresh_preview();
+                }
+            }
+            _ => {}
+        }
+    }
+
+    pub fn cancel(&mut self) {
+        self.anchor = None;
+        self.preview.clear();
+    }
+
+    fn refresh_preview(&mut self) {
+        self.preview.clear();
+        let Some(anchor) = self.anchor else {
+            return;
+        }
+
+        let a = (anchor.0 as i32, anchor.1 as i32);
+        let b = (self.cursor.0 as i32, self.cursor.1 as i32);
+        let points = match self.tool {
+        Tool::Line => geom::line(a, b),
+        _ => Vec::new();
+    };
+        let cell = self.ink_cell();
+        for (x, y) in points {
+            if x >= 0 && y >= 0 && x < self.canvas.width as i32 && y < self.canvas.height as i32 {
+                self.preview.push((x as u16, y as u16, cell));
+        }
+    }
+}
+
+    fn commit_shape(&mut self) {
+        for (x, y, cell) in std::mem::take(&mut self.preview) {
+            self.canvas.set(x, y, cell);
+        }
+        self.anchor = None;
     }
 
     pub fn blink(&self) -> bool {
