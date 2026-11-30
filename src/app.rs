@@ -236,6 +236,7 @@ fn ink_cell(&self) -> Cell {
         let b = (self.cursor.0 as i32, self.cursor.1 as i32);
         let points = match self.tool {
         Tool::Line => geom::line(a, b),
+                Tool::Rect => geom::rect(a, b, self.fill_shapes),
         _ => Vec::new();
     };
         let cell = self.ink_cell();

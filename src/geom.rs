@@ -25,3 +25,20 @@ pub fn line(a: (i32, i32), b: (i32, i32)) -> Vec<i32, i32)> {
     }
     points
 }
+
+pub fn rect(a: (i32, i32), b: (i32, i32), filled: bool) -> Vec<(i32, i32)> {
+    let x0 = a.0.min(b.0);
+    let x1 = a.0.max(b.0);
+    let y0 = a.1.min(b.1);
+    let y1 = a.1.max(b.1);
+    let mut points = Vec::new();
+
+    for y in y0..=y1 {
+        for x in x0..=x1 {
+            if filled || x == x0 || x == x1 || y == y0 || y == y1 {
+                points.push((x, y));
+            }
+        }
+    }
+    points
+}
