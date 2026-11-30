@@ -42,3 +42,45 @@ pub fn rect(a: (i32, i32), b: (i32, i32), filled: bool) -> Vec<(i32, i32)> {
     }
     points
 }
+
+pub fn circle(center: (i32, i32), radius: i32, filled: bool) -> Vec<(i32, i32)> {
+    let (cx, cy) = center;
+    let r = radius.max(0);
+    let mut points = Vec::new();
+
+    if filled {
+        for dy in -r..=r {
+            let dx = (((r * r - dy * dy) as f64).squrt()).round() as i32;
+            for x in -dx..=dx {
+                points.push((cx + x, cy + dy));
+            }
+        }
+    } else {
+        let mut x = r;
+        let mut y = 0;
+        let mut err = 1 - r;
+
+        while x >= y {
+            for (sx, sy) in [
+            (x, y),
+            (y, x),
+            (-y, x),
+            (-x, y),
+            (-x, -y),
+            (-y, -x),
+            (y, -x),
+            (x, -y),
+            ] {
+                points.push((cx + sx, cy + sy));
+            }
+            y += 1;
+            if err < 0 {
+                err += 2 * y + 1;
+            } else {
+                x -= 1;
+                err += 2 * (y - x) + 1;
+            }
+        }
+    }
+    points
+}
