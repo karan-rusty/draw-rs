@@ -1,4 +1,4 @@
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use ratatui::{layout::Rect, style::Color};
 
@@ -111,6 +111,13 @@ struct Patch {
     changes: Vec<Change>,
 }
 
+#[derive(Clone)]
+pub struct Clip {
+    pub width: u16,
+    pub height: u16,
+    pub cells: Vec<Cell>,
+}
+
 pub struct App {
     pub canvas: Canvas,
     pub cursor: (u16, u16),
@@ -122,8 +129,12 @@ pub struct App {
     pub fill_shapes: bool,
     pub anchor: Option<(u16, u16)>,
     pub preview: Vec<(u16, u16, Cell)>,
+    pub selection: Option<(u16, u16, u16, u16)>,
+    pub pasting: bool,
     pub quit: bool,
     pub started: Instant,
+    clipboard: Option<Clip>,
+    message: Option<(String, Instant)>,
     undo: Vec<Patch>,
     redo: Vec<Patch>,
     changes: Option<Vec<Change>>,
@@ -142,6 +153,8 @@ impl App {
             fill_shapes: false,
             anchor: None,
             preview: Vec::new(),
+            selection: None,
+            pasting: false,
             quit: false,
             started: Instant::now(),
             undo: Vec::new(),
@@ -157,6 +170,7 @@ impl App {
             self.redo.clear();
             self.anchor = None;
             self.preview.clear();
+            self.selection = None;
         }
         self.cursor.0 = self.cursor.0.min(width.saturating_sub(1));
         self.cursor.1 = self.cursor.1.min(height.saturating_sub(1));
@@ -172,7 +186,9 @@ impl App {
 
     pub fn set_tool(&mut self, tool: Tool) {
         self.tool = tool;
-        self.cancel();
+        self.pasting = false;
+        self.anchor = None;
+        self.preview.clear();
     }
 
     pub fn set_ink(&mut self, index: usize) {
@@ -195,6 +211,17 @@ impl App {
     pub fn toggle_fill(&mut self) {
         self.fill_shapes = !self.fill_shapes;
         self.refresh_preview();
+    }
+
+    pub fn notify(&mut self, text: impl Into<String>) {
+        self.message = Some((text.into(), Instant::now()));
+    }
+
+    pub fn message(&self) -> Option<&str> {
+        self.message
+        .as_ref()
+            .filter(|(_, at)| at.elapsed() < Duration::from_secs(3))
+            .map(|(text, _)| text.as_str())
     }
 
     fn begin_edit(&mut self) {
@@ -311,7 +338,122 @@ fn ink_cell(&self) -> Cell {
         bg: None,
     }
 
+fn selection_bounds(&self) -> Option<(u16, u16, u16, u16)> {
+    self.selection.map(|(x0, y0, x1, y1)| {
+        {
+            x0.min(x1),
+            y0.min(y1),
+            x0.max(x1),
+            y0.max(y1),
+        }
+    })
+}
+
+pub fn copy(&mut self) {
+    let Some((x0, y0, x1, y1)) = self.selection_bounds() else {
+        self.notify("nothing selected");
+        return;
+    };
+    let width = x1 - x0 + 1;
+    let height = y1 - y0 + 1;
+    let mut cells = Vec::with_capacity(width as usize * height as usize);
+    for y in y0..=y1 {
+        for x in x0..=x1 {
+            cells.push(self.canvas.get(x, y));
+        }
+    }
+    self.clipboard = Some(Clip {
+        width,
+        height,
+        cells,
+    });
+    self.notify(format!("copied {width}x{height}"));
+}
+
+pub fn cut(&mut self) {
+    let Some(bounds) = self.selection_bounds() else {
+        self.notify("nothing selected");
+        return;
+    };
+    self.copy();
+    self.clear_region(bounds);
+    self.notify(format!("cut {}x{}", bounds.2 - bounds.0 + 1, bounds.3 - bounds.1 + 1));
+}
+
+pub fn delete_selection(&mut self) {
+    if let Some(bounds) = self.selection_bounds() {
+        self.clear_region(bounds);
+    }
+}
+
+fn clear_region(&mut self, (x0, y0, x1, y1): (u16, u16, u16, u16)) {
+    self.begin_edit();
+    for y in y0..=y1 {
+        for x in x0..=x1 {
+            self.put(x, y, Cell::BlANK);
+        }
+    }
+    self.end_edit();
+}
+
+pub fn select_all(&mut self) {
+    if self.canvas.width == 0 || self.canvas.height == 0 {
+        return;
+    }
+    self.selection = Some((
+        0,
+        0,
+        self.canvas.width - 1,
+        self.canvas.height - 1,
+    ));
+    self.anchor = None;
+    self.preview.clear();
+}
+
+pub fn start_paste(&mut self) {
+    if self.clipboard.is_some() {
+        self.pasting = true;
+        self.anchor = None;
+        self.preview.clear();
+        self.notify("move with arrows · space stamps");
+    } else {
+        self.notify("clipboard is empty");
+    }
+}
+
+fn commit_paste(&mut self) {
+    let Some(clip) = self.clipboard.clone() else {
+        self.pasting = false;
+        return;
+    };
+    let (cx, cy) = self.cursor;
+    self.begin_edit();
+    for y in 0..clip.height {
+        for x in 0..clip.width {
+            let dx = cx as u32 + x as u32;
+            let dy = cy as u32 + y as u32;
+            if dx < self.canvas.width as u32 && dy < self.canvas.height as u32 {
+                let cell = clip.cells[y as usize * clip.width as usize + x as usize];
+                self.put(dx as u16, dy as u16, cell);
+            }
+        }
+    }
+    self.end_edit();
+    self.selection = Some((
+        cx,
+        cy,
+        (cx + clip.width - 1).min(self.canvas.width - 1),
+        (cy + clip.height - 1).min(self.canvas.height - 1),
+    ));
+    self.pasting = false;
+    self.notify(format!("stamped {}x{}", clip.width, clip.height));
+}
+
     pub fn press(&mut self) {
+if self.pasting {
+    self.commit_paste();
+    return;
+}
         match self.tool {
             Tool::Pencil => {
                 self.begin_edit();
@@ -350,7 +492,23 @@ fn ink_cell(&self) -> Cell {
                         self.tool = Tool::Pencil;
                     )
                 }
-                Tool::Select => {}
+                Tool::Select => {
+        if self.anchor.is_some() {
+            self.selection = Some((
+                self.anchor.unwrap().0,
+                self.anchor.unwrap().1,
+                self.cursor.0,
+                self.cursor.1,
+            ));
+            self.anchor = None;
+            if line Some((x0, y0, x1, y1)) = self.selection_bounds() {
+                self.notify(format!("selected {}x{}", x1 - x0 + 1, y1 - y0 + 1));
+            }
+        } else {
+            self.anchor = Some(self.cursor);
+            self.selection = Some((self.cursor.0, self.cursor.1, self.cursor.0, self.cursor.1));
+        }
+    }
             }
         }
     }
@@ -358,6 +516,8 @@ fn ink_cell(&self) -> Cell {
     pub fn cancel(&mut self) {
         self.anchor = None;
         self.preview.clear();
+        self.selection = None;
+        self.pasting = false;
     }
 
     fn refresh_preview(&mut self) {
@@ -365,6 +525,11 @@ fn ink_cell(&self) -> Cell {
         let Some(anchor) = self.anchor else {
             return;
         }
+
+            if self.tool == Tool::Select {
+                self.selection = Some((anchor.0, anchor.1, self.cursor.0, self.cursor.1));
+                return;
+            }
 
         let a = (anchor.0 as i32, anchor.1 as i32);
         let b = (self.cursor.0 as i32, self.cursor.1 as i32);
@@ -392,6 +557,10 @@ fn ink_cell(&self) -> Cell {
         }
     self.end_edit();
         self.anchor = None;
+    }
+
+    pub fn clipboard(&self) -> Option<&Clip> {
+        self.clipboard.as_ref()
     }
 
     pub fn blink(&self) -> bool {
