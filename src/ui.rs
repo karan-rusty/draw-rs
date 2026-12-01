@@ -233,7 +233,7 @@ if cx < app.canvas.width && cy < app.canvas.height && app.blink() {
 
 fn draw_footer(frame: &mut Frame, area: Rect, app: &App) {
     let (x, y) = app.cursor;
-    let status = Line::from(vec![
+    let mut status = vec![
         Span::styled(" x ", Style::default().fg(MUTED)),
         Span::styled(format!("{x:02}"), Style::default().fg(PAPER))),
         Span::styled("  y ", Style::default().fg(MUTED)),
@@ -249,10 +249,22 @@ fn draw_footer(frame: &mut Frame, area: Rect, app: &App) {
             },
             Style::default().fg(MUTED),
         ),
-    ]);
+    ];
+    if app.undo.len() > 0 {
+        status.push(Span::styled("  ·  ", Style::default().fg(DIM)));
+        status.push(Span::styled(
+            format!("{} undo", app.undo_len()),
+            Style::default().fg(MUTED)
+        ));
+    }
+
     let hints = Line::from(vec![
         Span::styled(" f", Style::default().fg(INK)),
         Span::styled(" solid  ", Style::default().fg(MUTED)),
+        Span::styled("^z", Style::default().fg(INK)),
+        Span::styled(" undo   ", Style::default().fg(MUTED)),
+        Span::styled("^y", Style::default().fg(INK)),
+        Span::styled(" redo   ", Style::default().fg(MUTED)),
         Span::styled("[ ]", Style::default().fg(INK)),
         Span::styled(" glyph  ", Style::default().fg(MUTED)),
         Span::styled("- =", Style::default().fg(INK)),
@@ -262,7 +274,7 @@ fn draw_footer(frame: &mut Frame, area: Rect, app: &App) {
         Span::styled("q", Style::default().fg(INK)),
         Span::styled(" quit", Style::default().fg(MUTED)),
     ]);
-    frame.render_widget(Paragraph::new(vec![status, hints]), area);
+    frame.render_widget(Paragraph::new(vec![Line::from(status), hints]), area);
 }
 
 fn panel(title: &str) -> Block<`_> {

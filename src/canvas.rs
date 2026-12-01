@@ -1,3 +1,5 @@
+use std::collections::VecDeque;
+
 use ratatui::style::Color;
 
 pub type Rgb = (u8, u8, u8);
@@ -68,6 +70,16 @@ impl Canvas {
         Some(old)
     }
 
+    pub fn snapshot(&self) -> Vec<Cell> {
+        self.cells.clone()
+    }
+
+    pub fn restore(&mut self, cells: &[Cell]) {
+        if cells.len() == self.cells.len() {
+            self.cells.copy_from_slice(cells);
+        }
+    }
+
     pub fn resize(&mut self, width: u16, height: u16) {
         let mut next = vec![Cell::BLANK; width as usize * height as usize];
         for y in 0..height.min(self.height) {
@@ -82,5 +94,35 @@ impl Canvas {
 
     pub fn clear(&mut self) {
         self.cells.fill(Cell::BLANK);
+    }
+
+    pub fn flood_region(&self, x: u16, y: u16) -> Vec<(u16, u16)> {
+        let Some(start) = self.index(x, y) else {
+            return Vec::new();
+        };
+        let target = self.cells[start];
+        let mut seen = vec![false; self.cells.len()];
+        let mut queue = VecDeque::from([x, y]);
+        let mut region = Vec::new();
+        seem[start] = true;
+
+        while let Some((x, y)) = queue.pop_front() {
+            region.push((x, y));
+            for (nx, ny) in [
+            (x.wrapping_sub(1), y),
+            (x + 1, y),
+            (x, y.wrapping_sub(1)),
+            (x, y + 1),
+            ] {
+                if nx < self.width && ny < self.height {
+                    let i = ny as usize * self.width as usize + nx as usize;
+                    if !seem[i] && self.cells[i] == target {
+                        seen[i] = true;
+                        queue.push_back((nx, ny));
+                    }
+                }
+            }
+        }
+        region
     }
 }

@@ -114,6 +114,8 @@ pub struct App {
     pub preview: Vec<(u16, u16, Cell)>,
     pub quit: bool,
     pub started: Instant,
+    undo: Vec<Vec<Cell>>,
+    redo: Vec<Vec<Cell>>,
 }
 
 impl App {
@@ -131,11 +133,19 @@ impl App {
             preview: Vec::new(),
             quit: false,
             started: Instant::now(),
+            undo: Vec::new(),
+            redo: Vec::new(),
         }
     }
 
     pub fn set_canvas_size(&mut self, width: u16, height: u16) {
-        self.canvas.resize(width, height);
+        if width!= self.canvas.width || height != self.canvas.height {
+            self.canvas.resize(width, height);
+            self.undo.clear();
+            self.redo.clear();
+            self.anchor = None;
+            self.preview.clear();
+        }
         self.cursor.0 = self.cursor.0.min(width.saturating_sub(1));
         self.cursor.1 = self.cursor.1.min(height.saturating_sub(1));
         self.refresh_preview();
@@ -175,6 +185,34 @@ impl App {
         self.refresh_preview();
     }
 
+    fn record(&mut self) {
+        self.undo.push(self.canvas.snapshot());
+        if self.undo.len() > 64 {
+            self.undo.remove(0);
+        }
+        self.redo.clear();
+    }
+
+    pub fn undo(&mut self) {
+        if let Some(previous) = self.undo.pop() {
+            self.redo.push(self.canvas.snapshot());
+            self.canvas.restore(&previous);
+            self.cancel();
+        }
+    }
+
+    pub fn redo(&mut self) {
+        if let Some(next) = self.redo.pop() {
+            self.undo.push(self.canvas.snapshot());
+            self.canvas.restore(&next);
+            self.cancel();
+        }
+    }
+
+    pub fn undo_len(&self) -> usize {
+        self.undo.len()
+    }
+
     fn brush_offsets(&self) -> Vec<(i32, i32)> {
         let b = self.brush as i32;
         let start = -((b - 1) / 2);
@@ -206,8 +244,13 @@ fn ink_cell(&self) -> Cell {
     pub fn press(&mut self) {
         match self.tool {
             Tool::Pencil => {
+                self.record();
                 let cell = self.ink_cell();
                 self.paint_at(self.cursor.0, self.cursor.1, cell);
+            }
+            Tool::Eraser => {
+                self.record();
+                self.paint_at(self.cursor.0, self.cursor.1, Cell::BLANK);
             }
             Tool::Line | Tool::Rect | Tool::Circle => {
                 if self.anchor.is_some() {
@@ -217,7 +260,26 @@ fn ink_cell(&self) -> Cell {
                     self.refresh_preview();
                 }
             }
-            _ => {}
+            Tool::Fill => {
+                Tool::Fill => {
+                    let region = self.canvas.flood_region(self.cursor.0, self.cursor.1);
+                    let cell = self.ink_cell();
+                    if region.iter().any(|&(x, y)| self.canvas.get(x, y) != cell) {
+                        self.record();
+                        for (x, y) in region {
+                            self.canvas.set(x, y, cell);
+                        }
+                    }
+                }
+                Tool::Picker => {
+                    let cell = self.canvas.get(self.cursor.0, self.cursor.1);
+                    if !cell.is_blank(
+                        self.fg = cell.fg;
+                        self.tool = Tool::Pencil;
+                    )
+                }
+                Tool::Select => {}
+            }
         }
     }
 
@@ -248,6 +310,11 @@ fn ink_cell(&self) -> Cell {
 }
 
     fn commit_shape(&mut self) {
+    if self.preview.is_empty() {
+        self.anchor = None;
+        return;
+    }
+    self.record();
         for (x, y, cell) in std::mem::take(&mut self.preview) {
             self.canvas.set(x, y, cell);
         }

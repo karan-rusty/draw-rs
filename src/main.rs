@@ -44,10 +44,16 @@ fn main() -> std::io::Result<()> {
 }
 
 fn handle_key(app: &mut App, key: KeyEvent) {
-    if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('c') {
-        app.quit = true;
+    if key.modifiers.contains(KeyModifiers::CONTROL) {
+        match key.code {
+            KeyCode::Char('c') => app.quit = true,
+            KeyCode::Char('z') | KeyCode::Char('Z') => app.undo(),
+            KeyCode::Char('y') | KeyCode::Char('Y') => app.redo(),
+            _ => {}
+        }
         return;
     }
+
     match key.code {
         KeyCode::Char('q') => app.quit = true,
         KeyCode::Esc => app.cancel(),
