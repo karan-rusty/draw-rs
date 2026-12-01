@@ -70,16 +70,6 @@ impl Canvas {
         Some(old)
     }
 
-    pub fn snapshot(&self) -> Vec<Cell> {
-        self.cells.clone()
-    }
-
-    pub fn restore(&mut self, cells: &[Cell]) {
-        if cells.len() == self.cells.len() {
-            self.cells.copy_from_slice(cells);
-        }
-    }
-
     pub fn resize(&mut self, width: u16, height: u16) {
         let mut next = vec![Cell::BLANK; width as usize * height as usize];
         for y in 0..height.min(self.height) {

@@ -100,6 +100,16 @@ impl Tool {
     }
 }
 
+#[derive(Clone)]
+struct Change {
+    index: usize,
+    before: Cell,
+    after: Cell,
+}
+
+struct Patch {
+    changes: Vec<Change>,
+}
 
 pub struct App {
     pub canvas: Canvas,
@@ -114,8 +124,9 @@ pub struct App {
     pub preview: Vec<(u16, u16, Cell)>,
     pub quit: bool,
     pub started: Instant,
-    undo: Vec<Vec<Cell>>,
-    redo: Vec<Vec<Cell>>,
+    undo: Vec<Patch>,
+    redo: Vec<Patch>,
+    changes: Option<Vec<Change>>,
 }
 
 impl App {
@@ -135,6 +146,7 @@ impl App {
             started: Instant::now(),
             undo: Vec::new(),
             redo: Vec::new(),
+            changes: None,
         }
     }
 
@@ -185,26 +197,84 @@ impl App {
         self.refresh_preview();
     }
 
-    fn record(&mut self) {
-        self.undo.push(self.canvas.snapshot());
-        if self.undo.len() > 64 {
+    fn begin_edit(&mut self) {
+        self.changes = Some(Vec::new());
+    }
+
+    fn end_edit(&mut self) {
+        let Some(changes) = self.changes.take() else {
+            return;
+        };
+        if changes.is_empty() {
+            return;
+        }
+        self.undo.push(Patch { changes });
+        if self.undo.len() > 128 {
+    }
             self.undo.remove(0);
         }
         self.redo.clear();
     }
 
+fn put(&mut self, x: u16, y: u16, cell: Cell) {
+    if x >= self.canvas.width || y >= self.canvas.height {
+        return;
+    }
+    let before = self.canvas.get(x, y);
+    if before == cell {
+        return;
+    }
+    if let Some(changes) = &mut self.changes {
+        let index = y as usize * self.canvas.width as usize + x as usize;
+        changes.push(Change {
+            index,
+            before,
+            after: cell,
+        });
+    }
+    self.canvas.set(x, y, cell);
+}
+
+fn apply(&mut self, patch: &Patch, forward: bool) {
+    let width = self.canvas.width as usize;
+    let changes: Box<dyn Iterator<Item = &changes>> = if forward {
+        Box::new(patch.changes.iter().rev())
+    };
+    for change in change {
+        let x = (change.index % width) as u16;
+        let y = (change.index / width) as u16;
+        let cell = if forward { change.after } else { change.before };
+        self.canvas.set(x, y, cell);
+    }
+
+    fn apply(&mut self, patch: &Patch, forward: bool) {
+        let width = self.canvas.width as usize;
+        let changes: Box<dyn Iterator<Item = &Change>> = if forward {
+            Box::new(patch.changes.iter())
+        } else {
+            Box::new(patch.changes.iter().rev())
+        };
+        for change in changes {
+            let x = (change.index % width) as u16;
+            let y = (change.index / width) as u16;
+            let cell = if forward { change.after } else { change.before };
+            self.canvas.set(x, y, cell);
+        }
+    }
+}
+
     pub fn undo(&mut self) {
-        if let Some(previous) = self.undo.pop() {
-            self.redo.push(self.canvas.snapshot());
-            self.canvas.restore(&previous);
+    if let Some(patch) = self.undo.pop() {
+        self.apply(&patch, false);
+        self.redo.push(patch);
             self.cancel();
         }
     }
 
     pub fn redo(&mut self) {
-        if let Some(next) = self.redo.pop() {
-            self.undo.push(self.canvas.snapshot());
-            self.canvas.restore(&next);
+        if let Some(patch) = self.redo.pop() {
+        self.apply(&patch, true);
+        self.undo.push(patch);
             self.cancel();
         }
     }
@@ -229,7 +299,7 @@ fn paint_at(&mut self, x: u16, y: 16, cell: Cell) {
         let px = x as i32 + dx;
         let py = y as i32 + dy;
         if px >= 0 && py >= 0 && px < self.canvas.width as i32 && py < self.canvas.height as i32 {
-            self.canvas.set(px as u16, py as u16, cell);
+            self.put(px as u16, py as u16, cell);
         }
     }
 }
@@ -244,13 +314,14 @@ fn ink_cell(&self) -> Cell {
     pub fn press(&mut self) {
         match self.tool {
             Tool::Pencil => {
-                self.record();
+                self.begin_edit();
                 let cell = self.ink_cell();
                 self.paint_at(self.cursor.0, self.cursor.1, cell);
             }
             Tool::Eraser => {
-                self.record();
+                self.begin_edit();
                 self.paint_at(self.cursor.0, self.cursor.1, Cell::BLANK);
+                self.end_edit();
             }
             Tool::Line | Tool::Rect | Tool::Circle => {
                 if self.anchor.is_some() {
@@ -265,10 +336,11 @@ fn ink_cell(&self) -> Cell {
                     let region = self.canvas.flood_region(self.cursor.0, self.cursor.1);
                     let cell = self.ink_cell();
                     if region.iter().any(|&(x, y)| self.canvas.get(x, y) != cell) {
-                        self.record();
+                        self.begin_edit();
                         for (x, y) in region {
-                            self.canvas.set(x, y, cell);
+                self.put(x, y, cell);
                         }
+            self.end_edit();
                     }
                 }
                 Tool::Picker => {
@@ -314,10 +386,11 @@ fn ink_cell(&self) -> Cell {
         self.anchor = None;
         return;
     }
-    self.record();
+    self.begin_edit();
         for (x, y, cell) in std::mem::take(&mut self.preview) {
-            self.canvas.set(x, y, cell);
+        self.put(x, y, cell);
         }
+    self.end_edit();
         self.anchor = None;
     }
 
