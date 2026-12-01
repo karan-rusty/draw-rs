@@ -208,6 +208,62 @@ for &(x, y, cell) in &app.preview {
 
     }
 }
+
+if let Some((x0, y0, x1, y1)) = app.selection {
+    let (x0, x1) = (x0.min(x1), x0.max(x1));
+    let (y0, y1) = (y0.min(y1), y0.max(y1));
+    for y in y0..=y1 {
+        for x in x0..=x1 {
+            if x < app.canvas.width && y < app.canvas.height {
+                let border = x == x0 || x == x1 || y == y0 || y == y1;
+                let out = &mut buf[(inner.x + x, inner.y + y)];
+                out.set_bg(Color::Rgb(42, 47, 66));
+                if border {
+                    out.set_fg(INK);
+                }
+            }
+        }
+    }
+}
+
+if app.pasting {
+    if let Some(clip) = app.clipboard() {
+        for y in 0..clip.height {
+            for x in 0..clip.width {
+                let px = app.cursor.0 as u32 + x as u32;
+                let py = app.cursor.1 as u32 + y as u32;
+                if px < app.canvas.width as u32 && py < app.canvas.height as u32 {
+                    let cell = clip.cells[y as usize * clip.width as usize + x as usize];
+                    let out = &mut buf[(inner.x + px as u16, inner.y + py as u16)];
+                    out.set_char(cell.ch);
+                    out.set_fg(cell.fg_color());
+                    out.set_bg(cell.bg_color());
+                }
+            }
+        }
+        let w = clip.width.saturating_sub(1);
+        let h = clip.height.saturating_sub(1);
+        for (i, (x, y)) in [
+(0, 0),
+(w, 0),
+(0, h),
+(w, h),
+]
+    .iter()
+    .enumerate() {
+            let px = app.cursor.0 as u32 + *x as u32;
+            let py = app.cursor.1 as u32 + *y as u32;
+            if px < app.canvas.width as u32 && py < app.canvas.height as u32 {
+                let ch = ["┌", "┐", "└", "┘"][i];
+                let out = &mut buf[(inner.x + px as u16, inner.y + py as u16)];
+                out.set_char(ch.chars().next().unwrap_or('+'));
+                out.set_fg(INK);
+                out.set_bg(Color::Rgb(42, 47, 66));
+            }
+        }
+    }
+}
+
 if let Some((ax, ay)) = app.anchor {
     let out = &mut buf[inner.x + ax, inner.y + ay];
     out.set_char('+');
@@ -240,17 +296,30 @@ fn draw_footer(frame: &mut Frame, area: Rect, app: &App) {
         Span::styled(format!("{y:02}"), Style::default().fg(PAPER)),
         Span::styled("   ·   ", Style::default().fg(DIM)),
         Span::styled(app.tool.name(), Style::default().fg(INK)),
-        Span::styled("  .  ", Style::default().fg(DIM)),
-        Span::styled(
-            if app.anchor.is_some() {
-                "space finished · esc cancels"
-            } else {
-                "space to draw"
-            },
-            Style::default().fg(MUTED),
-        ),
     ];
-    if app.undo.len() > 0 {
+
+    if let Some((x0, y0, x1, y1)) = app.selection {
+        let w = x1.abs_diff(x0) + 1;
+        let h = y1.abs_diff(y0) + 1;
+        status.push(Span::styled("  ·  ", Style::default().fg(DIM)));
+        status.push(Span::styled(
+            format!("sel {w}x{h}"),
+            Style::default().fg(PAPER),
+        ));
+    }
+    status.push(Span::styled("  ·  ", Style::default().fg(DIM)));
+    status.push(Span::styled(
+        if app.pasting {
+            "arrows move · space stamps"
+        } else if app.anchor.is_some() {
+            "space finishes · esc cancels"
+        } else {
+            "space to draw"
+        },
+        Style::default().fg(MUTED),
+    ));
+
+    if app.undo_len() > 0 {
         status.push(Span::styled("  ·  ", Style::default().fg(DIM)));
         status.push(Span::styled(
             format!("{} undo", app.undo_len()),
@@ -258,22 +327,42 @@ fn draw_footer(frame: &mut Frame, area: Rect, app: &App) {
         ));
     }
 
-    let hints = Line::from(vec![
-        Span::styled(" f", Style::default().fg(INK)),
-        Span::styled(" solid  ", Style::default().fg(MUTED)),
-        Span::styled("^z", Style::default().fg(INK)),
-        Span::styled(" undo   ", Style::default().fg(MUTED)),
-        Span::styled("^y", Style::default().fg(INK)),
-        Span::styled(" redo   ", Style::default().fg(MUTED)),
-        Span::styled("[ ]", Style::default().fg(INK)),
-        Span::styled(" glyph  ", Style::default().fg(MUTED)),
-        Span::styled("- =", Style::default().fg(INK)),
-        Span::styled(" size   ", Style::default().fg(MUTED)),
-        Span::styled("?", Style::default().fg(INK)),
-        Span::styled(" help  ", Style::default().fg(MUTED)),
-        Span::styled("q", Style::default().fg(INK)),
-        Span::styled(" quit", Style::default().fg(MUTED)),
-    ]);
+let hints = if let Some(message) = app.message() {
+        Line::from(vec![
+            Span::styled(" ▸ ", Style::default().fg(INK)),
+            Span::styled(message.to_string(), Style::default().fg(PAPER)),
+        ])
+    } else if app.tool == Tool::Select || app.pasting {
+            Line::from(vec![
+                Span::styled(" space", Style::default().fg(INK)),
+                Span::styled(" select   ", Style::default().fg(MUTED)),
+                Span::styled("^a", Style::default().fg(INK)),
+                Span::styled(" all   ", Style::default().fg(MUTED)),
+                Span::styled("^c", Style::default().fg(INK)),
+                Span::styled(" copy   ", Style::default().fg(MUTED)),
+                Span::styled("^x", Style::default().fg(INK)),
+                Span::styled(" cut   ", Style::default().fg(MUTED)),
+                Span::styled("^v", Style::default().fg(INK)),
+                Span::styled(" paste   ", Style::default().fg(MUTED)),
+                Span::styled("esc", Style::default().fg(INK)),
+                Span::styled(" drop", Style::default().fg(MUTED)),
+            ])
+        } else {
+            Line::from(vec![
+                Span::styled(" f", Style::default().fg(INK)),
+                Span::styled(" solid   ", Style::default().fg(MUTED)),
+                Span::styled("^z", Style::default().fg(INK)),
+                Span::styled(" undo   ", Style::default().fg(MUTED)),
+                Span::styled("[ ]", Style::default().fg(INK)),
+                Span::styled(" glyph   ", Style::default().fg(MUTED)),
+                Span::styled("- =", Style::default().fg(INK)),
+                Span::styled(" size   ", Style::default().fg(MUTED)),
+                Span::styled("?", Style::default.fg(INK)),
+                Span::styled(" help   ", Style::default().fg(MUTED)),
+                Span::styled("q", Style::default().fg(INK)),
+                Span::styled(" quit", Style::default().fg(MUTED)),
+            ])
+        };
     frame.render_widget(Paragraph::new(vec![Line::from(status), hints]), area);
 }
 

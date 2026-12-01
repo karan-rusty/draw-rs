@@ -46,9 +46,12 @@ fn main() -> std::io::Result<()> {
 fn handle_key(app: &mut App, key: KeyEvent) {
     if key.modifiers.contains(KeyModifiers::CONTROL) {
         match key.code {
-            KeyCode::Char('c') => app.quit = true,
             KeyCode::Char('z') | KeyCode::Char('Z') => app.undo(),
             KeyCode::Char('y') | KeyCode::Char('Y') => app.redo(),
+            KeyCode::Char('c') => app.copy(),
+            KeyCode::Char('x') => app.cut(),
+            KeyCode::Char('v') => app.start_paste(),
+            KeyCode::Char('a') => app.select_all(),
             _ => {}
         }
         return;
@@ -57,6 +60,8 @@ fn handle_key(app: &mut App, key: KeyEvent) {
     match key.code {
         KeyCode::Char('q') => app.quit = true,
         KeyCode::Esc => app.cancel(),
+        KeyCode::Enter => app.press(),
+        KeyCode::Delete => app.delete_selection(),
         KeyCode::Left => app.move_cursor(-1, 0),
         KeyCode::Right => app.move_cursor(1, 0),
         KeyCode::Up => app.move_cursor(0, -1),
