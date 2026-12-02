@@ -154,6 +154,7 @@ pub struct App {
     pub image: Option<RgbaImage>,
     pub image_path: Option<pathBuf>,
     pub preview_requested: bool,
+    pub show_help: bool,
     clipboard: Option<Clip>,
     file: PathBuf,
     message: Option<(String, Instant)>,
@@ -190,6 +191,7 @@ impl App {
             underlay_visible: false,
             image: None,
             preview_requested: false,
+            show_help: false,
             clipboard: None,
             file: PathBuf::from("sketch.json"),
             message: None,
@@ -309,6 +311,18 @@ impl App {
         self.preview_requested = true;
     }
 
+    pub fn help_open(&self) -> bool {
+        self.show_help
+    }
+
+    pub fn toggle_help(&mut self) {
+        self.show_help = !self.show_help;
+    }
+
+    pub fn close_help(&mut self) {
+        self.show_help = false;
+    }
+
     pub fn notify(&mut self, text: impl Into<String>) {
         self.message = Some((text.into(), Instant::now()));
     }
@@ -374,7 +388,7 @@ impl App {
                 self.load_image(&path);
             }
         }
-        "help" => self.notify("press ? for keys"),
+            "help" => self.toggle_help(),
         "q" | "quit" => self.quit = true,
         _ => self.notify(format!("unknow command: {command}")),
         }

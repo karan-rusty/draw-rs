@@ -112,6 +112,14 @@ fn handle_key(app: &mut App, key: KeyEvent) {
         handle_input(app, key);
         return;
     }
+
+    if app.help_open() {
+        match key.code {
+            KeyCode::Esc | KeyCode::Char('?') | KeyCode('q') => app.close_help(),
+            _ => {}
+        }
+        return;
+    }
     if key.modifiers.contains(KeyModifiers::CONTROL) {
         match key.code {
             KeyCode::Char('z') | KeyCode::Char('Z') => app.undo(),
@@ -130,6 +138,7 @@ fn handle_key(app: &mut App, key: KeyEvent) {
 
     match key.code {
         KeyCode::Char('q') => app.quit = true,
+        KeyCode::Char('?') => app.toggle_help(),
         KeyCode::Tab => app.toggle_underlay(),
         KeyCode::Char(':') => app.open_command(),
         KeyCode::Esc => app.cancel(),

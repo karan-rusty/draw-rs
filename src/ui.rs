@@ -3,7 +3,7 @@ use ratatui::{
     layout::{Constraint, Layout, Rect},
     style::{Color, Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, BorderType, Paragraph},
+    widgets::{Block, BorderType, Clear, Paragraph},
 };
 
 use crate::app::{color, App, DIM, GLYPHS, INK, MUTED, PALETTE, PAPER, Tool};
@@ -44,6 +44,9 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
         draw_ink(frame, swatches, app);
     }
     draw_canvas(frame, canvas, app);
+    if app.help_open() {
+        draw_help(frame, area);
+    }
 }
 
 fn draw_header(frame: &mut Frame, area: Rect) {
@@ -407,7 +410,7 @@ fn draw_footer(frame: &mut Frame, area: Rect, app: &App) {
     frame.render_widget(Paragraph::new(vec![Line::from(status), hints]), area);
 }
 
-fn panel(title: &str) -> Block<`_> {
+fn panel(title: &str) -> Block<'_> {
     Block::borderd()
     .border_type(BorderType::Rounded)
         .boarder_style(Style::default().fg(DIM))
@@ -424,4 +427,68 @@ fn shade((r, g, b): (u8, u8, u8)) -> Color {
 (g as u32 * f / 255) as u8,
         (b as u32 * f / 255) as u8,
     )
+}
+
+fn draw_help(frame: &mut Frame, area: Rect) {
+    let width = 64.min(area.width.saturating_sub(2));
+    let height = 18.min(area.height.saturating_sub(2));
+    let popup = Rect::new(
+        area.x + area.width.saturating_sub(width) / 2,
+        area.y + area.height.saturating_sub(height) / 2,
+        width,
+        height,
+    );
+    frame.render_widget(Clear, popup);
+
+    let block = Block::bordered()
+        .border_type(BorderType::Rounded)
+        .border_style(Style::default().fg(INK))
+        .style(Style::default().bg(Color::Rgb(24, 24, 30)))
+        .title(Span::styled(
+            " smudge · keys",
+            Style::default().fg(INK),
+        ));
+    let inner = block.inner(popup);
+    frame.render_widget(block, popup);
+
+    let head = |left: &'static str, mid: &'static str, right: &'static str| {
+        Line::from(vec![
+            Span::styled(format!("  {left:<16}"), Style::default().fg(INK)),
+            Span::styled(format!("{mid:<19}"), Style::default().fg(INK)),
+            Span::styled(right.to_string(), Style::default().fg(INK)),
+        ])
+    };
+    let row = |left: &'static str, mid: &'static str, right: &'static str| {
+        Line::from(vec![
+            Span::styled(format!("  {left:<16}"), Style::default().fg(PAPER)),
+            Span::styled(format!("{mid:<19}"), Style::default().fg(MUTED)),
+            Span::styled(right.to_string(), Style::default().fg(MUTED)),
+        ])
+    };
+
+    let lines = vec![
+        Line::from(""),
+        head("DRAW", "SHAPES", "CANVAS"),
+        row("p  pencil", "l  line", "space  draw"),
+        row("e  eraser", " r  rect", "drag  paint"),
+        row("g  fill", "c  circle", "rmb    erase"),
+        Line::from(""),
+        head("SELECT", "HISTORY", "FILES"),
+        row("s  select", "^z  undo", "^s  save"),
+        row("^a all", "^y  redo", "^s save"),
+        row("^c copy  ^x cut", "^v  kitty view", ""),
+        Line::from(""),
+        row("TAB underlay", "v  kitty view", ""),
+        row("ESC cancel", "?  close", ""),
+        Line::from(""),
+        Line::from(vec![
+            Span::styled("      ▓▒░ ", Style::default().fg(INK)),
+            Span::styled(
+                "draw something",
+                Style::default().fg(PAPER).add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(" ░▒▓", Style::default().fg(INK)),
+        ]),
+    ];
+    frame.render_widget(Paragraph::new(lines), inner);
 }
