@@ -5,6 +5,7 @@ use ratatui::{layout::Rect, style::Color};
 
 use crate::canvas::{Canvas, Cell, Rgb};
 use crate::underlay;
+use crate::kitty;
 use image::RgbaImage;
 use crate::geom;
 
@@ -296,6 +297,18 @@ impl App {
         };
     }
 
+    pub fn request_preview(&mut self) {
+        if self.image.is_none() {
+            self.notify("no image loaded");
+            return;
+        }
+        if !kitty::available() {
+            self.notify("kitty graphics not detected");
+            return;
+        }
+        self.preview_requested = true;
+    }
+
     pub fn notify(&mut self, text: impl Into<String>) {
         self.message = Some((text.into(), Instant::now()));
     }
@@ -352,6 +365,7 @@ impl App {
                 self.load();
             }
             "clear" => self.clear_canvas();
+        "view" => self.request_preview(),
         "image" | "img" => {
             let path = parts.collect::<Vec<_>>().join(" ");
             if path.is_empty() {

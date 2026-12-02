@@ -349,6 +349,14 @@ fn draw_footer(frame: &mut Frame, area: Rect, app: &App) {
         Style::default().fg(MUTED),
     ));
 
+    if app.undo_len() > 0 {
+        status.push(Span::styled("  ·  ", Style::default().fg(DIM)));
+        status.push(Span::styled(
+            format!("{} undo", app.undo_len()),
+            Style::default().fg(MUTED),
+        ));
+    }
+
     let hints = if let Some(command) = app.command() {
         Line::from(vec![
             Span::styled(" :", Style::default().fg(INK)),
@@ -388,6 +396,8 @@ fn draw_footer(frame: &mut Frame, area: Rect, app: &App) {
                 Span::styled(" size   ", Style::default().fg(MUTED)),
                 Span::styled("tab", Style::default().fg(INK)),
                 Span::styled(" trace   ", Style::default().fg(MUTED)),
+                Span::styled("v", Style::default().fg(INK)),
+                Span::styled(" view   ", Style::default().fg(MUTED)),
                 Span::styled("?", Style::default.fg(INK)),
                 Span::styled(" help   ", Style::default().fg(MUTED)),
                 Span::styled("q", Style::default().fg(INK)),

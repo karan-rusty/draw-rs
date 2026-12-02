@@ -83,10 +83,6 @@ impl Canvas {
         self.cells = next;
     }
 
-    pub fn clear(&mut self) {
-        self.cells.fill(Cell::BLANK);
-    }
-
     pub fn to_json(&self) -> String {
         serde_json::to_string(self).expect("canvas is serialisable")
     }

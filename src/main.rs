@@ -1,6 +1,7 @@
 mod app;
 mod canvas;
 mod geom;
+mod kitty;
 mod ui;
 mod underlay;
 
@@ -8,12 +9,17 @@ use std::io::stdout;
 use std::time::Duration;
 
 use crossterm::{
+    cursor::MoveTo,
     event::{
         self, DisableMouseCapture, EnableMouseCapture, Event, KeyCode, KeyEvent, KeyEventKind,
         KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
     },
     execute,
-    terminal::{EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode},
+    style::Print,
+    terminal::{
+        Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode,
+        enable_raw_mode,
+    },
 };
 
 use ratatui::{Terminal, backend::CrosstermBackend};
@@ -37,6 +43,10 @@ fn main() -> std::io::Result<()> {
                 _ => {}
             }
         }
+        if app.preview_requested {
+            app.preview_requested = false;
+            preview_image(&mut terminal, &app)?;
+        }
         if app.quit {
             break;
         }
@@ -49,6 +59,33 @@ fn main() -> std::io::Result<()> {
         DisableMouseCapture
     )?;
     terminal.show_cursor()?;
+    Ok(())
+}
+
+fn preview_image(
+    terminal: &mut Terminal<CrosstermBackend<std::io::Stdout>>,
+    app: &App,
+) -> std::io::Result<()> {
+    let Some(image) = &app.image else {
+        return Ok(());
+    };
+    let (cols, rows) = crossterm::terminal::size()?;
+    let rows = rows.saturating_sub(1);
+    let png = kitty::png(image);
+    let escape = kitty::transmit(&png, cols, rows);
+    let out = terminal.backend_mut();
+    execute!(out, Clear(ClearType::All), MoveTo(0, 0), Print(excape))?;
+    execute!(out, MoveTo(0, rows), Print("  any key closes the image  "))?;
+
+    loop {
+        match event::read()? {
+            Event::Key(_) | Event::Mouse(_) => break,
+            _ => {}
+        }
+    }
+
+    execute!(out, Print(kitty::clear()), Clear(ClearType::All))?;
+    terminal.clear()?;
     Ok(())
 }
 
@@ -108,6 +145,7 @@ fn handle_key(app: &mut App, key: KeyEvent) {
         KeyCode::Char('-') | KeyCode::Char('-') => app.adjust_brush(-1),
         KeyCode::Char('=') | KeyCode::Char('+') => app.adjust_brush(1),
         KeyCode::Char('f') => app.toggle_fill(),
+        KeyCode::Char('v') => app.request_preview(),
         KeyCode::Char('p') => app.set_tool(Tool::Pencil),
         KeyCode::Char('e') => app.set_tool(Tool::Eraser),
         KeyCode::Char('l') => app.set_tool(Tool::Line),
