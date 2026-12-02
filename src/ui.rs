@@ -59,39 +59,48 @@ fn draw_header(frame: &mut Frame, area: Rect) {
     frame.render_widget(Paragraph::new(logo), area);
 }
 
-fn draw_tools(frame: &mut Frame, area: Rect, app: &App) {
+fn draw_tools(frame: &mut Frame, area: Rect, app: &mut App) {
     let block = panel("tools");
     let inner = block.inner(area);
     frame.render_widget(block, area);
 
-    let rows = Tool::ALL
-    .iter()
-        .map(|tool|) {
-            let selected = *tool == app.tool;
-            let mut style = Style::default().fg(if selected { PAPER } else { MUTED });
-            if selected {
-                style = style.bg(Color::Rgb(48, 42, 38));
-            }
-            Line::from(vec![
-                Span::styled(if selected { " ▌ " } else { " " }, style),
-                Span::styled(format!("{}  {:<7}", tool.icon(), tool.name()), style),
-                Span::styled(
-                    format!(" {}", tool.key()),
-                    Style::default().fg(if selected { INK } else { DIM }),
-                ),
-            ])
-        })
-            .collect::<vec<_>>();
+    app.tool_hits.clear();
+    let mut rows = Vec::new();
+    for (i, tool) in Tool::ALL.iter().enumerate() {
+        app.tool_hits.push((
+            Rect::new(inner.x, inner.y + i as u16, inner.width, 1),
+            *tool,
+        ));
+        let selected = *tool == app.tool;
+        let mut style = Style::default().fg(if selected { PAPER } else { MUTED });
+        if selected {
+            style = style.bg(Color::Rgb(48, 42, 38));
+        }
+        rows.push(Line::from(vec![
+            Span::styled(if selected { " ▌ " } else { "  " }, style),
+            Span::styled(format!("{} {:<7}", tool.icon(), tool.name()), style),
+            Span::styled(format!(" {}", tool.key()),
+            Style::default().fg(if selected { INK } else { DIM }),
+            ),
+        ]));
+    }
     frame.render_widget(Paragraph::new(rows), inner);
 
 }
 
-fn draw_ink(frame: &mut Frame, area: Rect, app: &App) {
+fn draw_ink(frame: &mut Frame, area: Rect, app: &mut App) {
     let block = panel("ink");
     let inner = block.inner(area);
     frame.render_widget(block, area);
 
-    let (r, g, b) = app.fg;
+    let fg = app.fg;
+    let glyph = app.glyph;
+    let brush = app.brush;
+    app.swatch_hits.clear();
+    app.glyph_hits.clear();
+    app.brush_hit.clear();
+
+    let (r, g, b) = fg;
     let hex = format!("#{r:02x}{g:02x}{b:02x}");
     let mut lines = Vec::new();
 
@@ -100,7 +109,7 @@ fn draw_ink(frame: &mut Frame, area: Rect, app: &App) {
         for col in 0..8 {
             let index = row * 8 + col;
             let rgb = PALETTE[index];
-            let selected = app.fg == rgb;
+            let selected = fg == rgb;
             let style = Style::default()
                 .fg(color(rgb))
                 .add_modifier(if selected {
@@ -128,8 +137,8 @@ lines.push(Line::from(Span::styled(
 for row in 0..2 {
     let mut spans = vec![Span::styled("  ", Style::default())];
     for col in 0..8 {
-        let glyph = GLYPHS[row * 8 + col];
-        let selected = app.glyph == glyph;
+        let value = GLYPHS[row * 8 + col];
+        let selected = glyph == value;
         let style = Style::default()
             .fg(if selected { PAPER } else { MUTED })
             .add_modifier(if selected {
@@ -138,6 +147,15 @@ for row in 0..2 {
                     Modifier::empty()
                 });
         spans.push(Span::styled(glyph.to_string(), style));
+        app.swatch_hits.push((
+            Rect::new(
+                inner.x + 1 + col as u16 * 3,
+                inner.y + row as u16,
+                2,
+                1,
+            );
+            rgb,
+        ));
         if col < 7 {
             spans.push(Span::styled(" ", Style::default()));
         }
@@ -146,15 +164,19 @@ for row in 0..2 {
 }
 
 lines.push(Line::from(""));
-let mut brush = vec![span::styled("  size  ", Style::default().fg(MUTED))];
+let mut pips = vec![span::styled("  size  ", Style::default().fg(MUTED))];
 for i in 1..=8 {
-    let on = i <= app.brush;
-    brush.push(Span::styled(
+    let on = i <= brush;
+    pips.push(Span::styled(
         if on { "▰" } else { "▱" },
         Style::default().fg(if on { INK } else { DIM }),
     ));
+    app.brush_hits.push((
+        Rect::new(inner.x + 8 + i as u16, inner.y + 9, 1, 1),
+        i,
+    ));
 }
-lines.push(Line::from(brush));
+lines.push(Line::from(pips));
 lines.push(Line::from(""));
 lines.push(Line::from(Span::styled(
     "  1-8 / shift+1-8",
@@ -243,20 +265,13 @@ if app.pasting {
         }
         let w = clip.width.saturating_sub(1);
         let h = clip.height.saturating_sub(1);
-        for (i, (x, y)) in [
-(0, 0),
-(w, 0),
-(0, h),
-(w, h),
-]
-    .iter()
-    .enumerate() {
+        let corners = ['┌', '┐', '└', '┘'];
+        for (i, (x, y)) in [(0, 0), (w, 0), (0, h), (w, h)].iter().enumerate(){
             let px = app.cursor.0 as u32 + *x as u32;
             let py = app.cursor.1 as u32 + *y as u32;
             if px < app.canvas.width as u32 && py < app.canvas.height as u32 {
-                let ch = ["┌", "┐", "└", "┘"][i];
                 let out = &mut buf[(inner.x + px as u16, inner.y + py as u16)];
-                out.set_char(ch.chars().next().unwrap_or('+'));
+                out.set_char(corners[i]);
                 out.set_fg(INK);
                 out.set_bg(Color::Rgb(42, 47, 66));
             }
@@ -318,14 +333,6 @@ fn draw_footer(frame: &mut Frame, area: Rect, app: &App) {
         },
         Style::default().fg(MUTED),
     ));
-
-    if app.undo_len() > 0 {
-        status.push(Span::styled("  ·  ", Style::default().fg(DIM)));
-        status.push(Span::styled(
-            format!("{} undo", app.undo_len()),
-            Style::default().fg(MUTED)
-        ));
-    }
 
 let hints = if let Some(message) = app.message() {
         Line::from(vec![

@@ -7,7 +7,7 @@ use std::io::stdout;
 use std::time::Duration;
 
 use crossterm::{
-    event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers},
+    event::{self, DisableMouseCapture, EnableMouseCapture, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind},
     execute,
     terminal::{EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode},
 };
@@ -18,7 +18,7 @@ use app::{App, Tool};
 
 fn main() -> std::io::Result<()> {
     enable_raw_mode()?;
-    execute!(stdout(), EnterAlternateScreen)?;
+    execute!(stdout(), EnterAlternateScreen, EnableMouseCapture)?;
     let mut terminal = Terminal::new(CrosstermBackend::new(stdout()))?;
     let mut app = App::new();
 
@@ -28,6 +28,7 @@ fn main() -> std::io::Result<()> {
         if event::poll(Duration::from_millis(80))? {
             match event::read()? {
                 Event::Key(key) if key.kind == KeyEventKind::Press => handle_key(&mut app, key),
+                Event::Mouse(mouse) => handle_mouse(&mut app, mouse),
                 Event::Resize(_, _) => {}
                 _ => {}
             }
@@ -38,9 +39,27 @@ fn main() -> std::io::Result<()> {
     }
 
     disable_raw_mode()?;
-    execute!(terminal.backend_mut(), LeaveAlternateScreen)?;
+    execute!(terminal.backend_mut(), LeaveAlternateScreen, DisableMouseCapture)?;
     terminal.show_cursor()?;
     Ok(())
+}
+
+fn handle_mouse(app: &mut App, mouse: MouseEvent) {
+    match mouse.kind {
+        MouseEventKind::Down(MouseButton::Left) => {
+            app.mouse_down(mouse.column, mouse.row, MouseButton::Left)
+        }
+        MouseEventKind::Down(MouseButton::Right) => {
+            app.mouse_down(mouse.column, mouse.row, MouseButton::Right)
+        }
+        MouseEventKind::Drag(MouseButton::Left) | MouseEventKind::Drag(MouseButton::Right) => {
+            app.mouse_drag(mouse.column, mouse.row)
+        }
+        MouseEventKind::Up(_) => app.mouse_up(),
+        MouseEventKind::ScrollUp => app.scroll(true),
+        MouseEventKind::ScrollDown => app.scroll(false),
+        _ => {}
+    }
 }
 
 fn handle_key(app: &mut App, key: KeyEvent) {
