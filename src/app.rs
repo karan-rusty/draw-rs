@@ -147,7 +147,9 @@ pub struct App {
     pub glyph_hits: Vec<(Rect, char)>,
     pub brush_hits: Vec<(Rect, u8)>,
     clipboard: Option<Clip>,
+    file: PathBuf,
     message: Option<(String, Instant)>,
+    input: Option<String>,
     undo: Vec<Patch>,
     redo: Vec<Patch>,
     changes: Option<Vec<Change>>,
@@ -177,7 +179,9 @@ impl App {
             glyph_hits: Vec::new(),
             brush_hits: Vec::new(),
             clipboard: None,
+            file: PathBuf::from("sketch.json"),
             message: None,
+            input: None,
             undo: Vec::new(),
             redo: Vec::new(),
             changes: None,
@@ -254,6 +258,57 @@ impl App {
         .as_ref()
             .filter(|(_, at)| at.elapsed() < Duration::from_secs(3))
             .map(|(text, _)| text.as_str())
+    }
+
+    pub fn open_command(&mut self) {
+        self.input = Some(String::new());
+    }
+
+    pub fn command(&self) -> Option<&str> {
+        self.input.as_deref()
+    }
+
+    pub fn type_char(&mut self, c: char) {
+        if let Some(input) = &mut self.input {
+            input.push(c);
+        }
+    }
+
+    pub fn backspace(&mut self) {
+        if let Some(input) = &mut self.input {
+            input.pop();
+        }
+    }
+
+    pub fn close_command(&mut self) {
+        self.input = None;
+    }
+
+    pub fn run_command(&mut self) {
+        let Some(line) = self.input.take() else {
+            return;
+        };
+        let mut parts = line.split_whitespace();
+        let command = parts.next().unwrap_or("");
+        match command {
+            "" => {}
+            "save" | "w" => {
+                if let Some(path) = parts.next() {
+                    self.file = PathBuf::from(path);
+                }
+                self.save();
+            }
+            "open" | "e" => {
+                if let Some(path) = parts.next() {
+                    self.file = PathBuf::from(path);
+                }
+                self.load();
+            }
+            "clear" => self.clear_canvas();
+        "help" => self.notify("press ? for keys"),
+        "q" | "quit" => self.quit = true,
+        _ => self.notify(format!("unknow command: {command}")),
+        }
     }
 
     fn begin_edit(&mut self) {
@@ -428,6 +483,44 @@ pub fn select_all(&mut self) {
     self.selection = Some((0, 0, self.canvas.width - 1, self.canvas.height - 1));
     self.anchor = None;
     self.preview.clear();
+}
+
+pub fn save(&mut self) {
+    let path = self.file.display().to_string();
+    match std::fs::write(&self.file, self.canvas.to_json()) {
+        Ok(()) => self.notify(format!("saved {path}")),
+        Err(err) => self.notify(format!("save failed: {err}")),
+    }
+}
+
+pub fn load(&mut self) {
+    match std::fs::read_to_string(&self.file) {
+        Ok(data) => match Canvas::from_json(&data) {
+            Some(canvas) => {
+                self.canvas = canvas;
+                self.undo.clear();
+                self.redo.clear();
+                self.selection = None;
+                self.anchor = None;
+                self.preview.clear();
+                let path = self.file.display().to_string();
+                self.notify(format!("opened {path}"));
+            }
+            None => self.notify("not a smudge sketch"),
+        },
+        Err(err) => self.notify(format!("open failed: {err}")),
+    }
+}
+
+pub fn clear_canvas(&mut self) {
+    self.begin_edit();
+    for y in 0..self.canvas.height {
+        for x in 0..self.canvas.width {
+            self.put(x, y, Cell::BLANK);
+        }
+    }
+    self.end_edit();
+    self.notify("canvas cleared");
 }
 
 pub fn start_paste(&mut self) {

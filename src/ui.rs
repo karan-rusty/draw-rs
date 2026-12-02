@@ -334,7 +334,14 @@ fn draw_footer(frame: &mut Frame, area: Rect, app: &App) {
         Style::default().fg(MUTED),
     ));
 
-let hints = if let Some(message) = app.message() {
+    let hints = if let Some(command) = app.command() {
+        Line::from(vec![
+            Span::styled(" :", Style::default().fg(INK)),
+            Span::styled(command.to_string(), Style::default().fg(PAPER)),
+            Span::styled("█", Style::default().fg(INK)),
+            Span::styled("  save · open · clear · q", Style::default().fg(DIM)),
+        ])
+    } else if let Some(message) = app.message() {
         Line::from(vec![
             Span::styled(" ▸ ", Style::default().fg(INK)),
             Span::styled(message.to_string(), Style::default().fg(PAPER)),

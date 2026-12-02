@@ -63,6 +63,10 @@ fn handle_mouse(app: &mut App, mouse: MouseEvent) {
 }
 
 fn handle_key(app: &mut App, key: KeyEvent) {
+    if app.command().is_some() {
+        handle_input(app, key);
+        return;
+    }
     if key.modifiers.contains(KeyModifiers::CONTROL) {
         match key.code {
             KeyCode::Char('z') | KeyCode::Char('Z') => app.undo(),
@@ -71,6 +75,9 @@ fn handle_key(app: &mut App, key: KeyEvent) {
             KeyCode::Char('x') => app.cut(),
             KeyCode::Char('v') => app.start_paste(),
             KeyCode::Char('a') => app.select_all(),
+            KeyCode::Char('s') => app.save(),
+            KeyCode::Char('o') => app.load(),
+            KeyCode::Char('n') => app.clear_canvas(),
             _ => {}
         }
         return;
@@ -78,6 +85,7 @@ fn handle_key(app: &mut App, key: KeyEvent) {
 
     match key.code {
         KeyCode::Char('q') => app.quit = true,
+        KeyCode::Char(':') => app.open_command(),
         KeyCode::Esc => app.cancel(),
         KeyCode::Enter => app.press(),
         KeyCode::Delete => app.delete_selection(),
@@ -108,6 +116,16 @@ fn handle_key(app: &mut App, key: KeyEvent) {
         KeyCode::Char('^') => app.set_ink(13),
         KeyCode::Char('&') => app.set_ink(14),
         KeyCode::Char('*') => app.set_ink(15),
+        _ => {}
+    }
+}
+
+fn handle_input(app: &mut App, key: KeyEvent) {
+    match key.code {
+        KeyCode::Esc => app.close_command(),
+        KeyCode::Enter => app.run_command(),
+        KeyCode::Backspace => app.backspace(),
+        KeyCode::char(c) if !key.modifiers.contains(KeyModifiers::CONTROL) => app.type_char(c),
         _ => {}
     }
 }

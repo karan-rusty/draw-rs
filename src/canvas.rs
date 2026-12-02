@@ -1,10 +1,11 @@
 use std::collections::VecDeque;
 
 use ratatui::style::Color;
+use serde::{Deserialize, Serialize};
 
 pub type Rgb = (u8, u8, u8);
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Cell {
     pub ch: char,
     pub fg: Rgb,
@@ -84,6 +85,19 @@ impl Canvas {
 
     pub fn clear(&mut self) {
         self.cells.fill(Cell::BLANK);
+    }
+
+    pub fn to_json(&self) -> String {
+        serde_json::to_string(self).expect("canvas is serialisable")
+    }
+
+    pub fn from_json(data: &str) -> Option<Self> {
+        let canvas: Canvas = serde_json::from_str(data).ok()?;
+        if canvas.cells.len() == canvas.width as usize * canvas.height as usize {
+            Some(canvas)
+        } else {
+            None
+        }
     }
 
     pub fn flood_region(&self, x: u16, y: u16) -> Vec<(u16, u16)> {
