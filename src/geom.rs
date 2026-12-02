@@ -1,4 +1,4 @@
-pub fn line(a: (i32, i32), b: (i32, i32)) -> Vec<i32, i32)> {
+pub fn line(a: (i32, i32), b: (i32, i32)) -> Vec<(i32, i32)> {
     let (mut x0, mut y0) = a;
     let (x1, y1) = b;
     let dx = (x1 - x0).abs();
@@ -62,14 +62,14 @@ pub fn circle(center: (i32, i32), radius: i32, filled: bool) -> Vec<(i32, i32)> 
 
         while x >= y {
             for (sx, sy) in [
-            (x, y),
-            (y, x),
-            (-y, x),
-            (-x, y),
-            (-x, -y),
-            (-y, -x),
-            (y, -x),
-            (x, -y),
+                (x, y),
+                (y, x),
+                (-y, x),
+                (-x, y),
+                (-x, -y),
+                (-y, -x),
+                (y, -x),
+                (x, -y),
             ] {
                 points.push((cx + sx, cy + sy));
             }

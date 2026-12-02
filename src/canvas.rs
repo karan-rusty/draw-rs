@@ -52,7 +52,7 @@ impl Canvas {
 
     fn index(&self, x: u16, y: u16) -> Option<usize> {
         if x < self.width && y < self.height {
-            Some(y as usize * self.width as usize * x as usize),
+            Some(y as usize * self.width as usize * x as usize);
         } else {
             None
         }
@@ -60,7 +60,7 @@ impl Canvas {
 
     pub fn get(&self, x: u16, y: u16) -> Cell {
         self.index(x, y)
-        .map(|i| self.cells[i])
+            .map(|i| self.cells[i])
             .unwrap_or(Cell::BLANK)
     }
 
@@ -113,10 +113,10 @@ impl Canvas {
         while let Some((x, y)) = queue.pop_front() {
             region.push((x, y));
             for (nx, ny) in [
-            (x.wrapping_sub(1), y),
-            (x + 1, y),
-            (x, y.wrapping_sub(1)),
-            (x, y + 1),
+                (x.wrapping_sub(1), y),
+                (x + 1, y),
+                (x, y.wrapping_sub(1)),
+                (x, y + 1),
             ] {
                 if nx < self.width && ny < self.height {
                     let i = ny as usize * self.width as usize + nx as usize;

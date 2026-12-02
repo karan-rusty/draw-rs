@@ -204,15 +204,22 @@ fn draw_canvas(frame: &mut Frame, area: Rect, app: &mut App) {
             let out = &mut buf[(inner.x + x, inner.y + y)];
 
             if cell.is_blank() {
-                let dot = x % 4 == 2 && y % 2 == 0;
-                out.set_char(if dot { '.' } else { ' ' });
-                out.set_fg(if dot { DIM } else { Color::Reset });
-                out.set_bg(Color::Reset);
+                let index = y as usize * app.canvas.width as usize + x as usize;
+                let under = if app.underlay_visible {
+                app.underlay.get(index).copied()
             } else {
-                out.set_char(cell.ch);
-                out.set_fg(if dot { '.' } else { ' ' });
-                out.set_fg(if dot { DIM } else { Color::Reset });
-                out.set_bg(Color::Reset);
+                    None
+                };
+                if let Some(under) = under.filter(|cell| !cell.is_blank()) {
+                    out.set_char(under.ch);
+                    out.set_fg(shade(under.fg));
+                    out.set_bg(under.bg.map(shade).unwrap_or(Color::Reset));
+                } else {
+                    let dot = x % 4 == 2 && y % 2 == 0;;
+                    out.set_char(if dot { '·' } else { ' ' });
+                    out.set_fg(if dot { DIM } else { Color::Reset });
+                    out.set_bg(Color::Reset);
+                }
             } else {
                 out.set_char(cell.ch);
             out.set_fg(cell.fg_color());
@@ -313,6 +320,14 @@ fn draw_footer(frame: &mut Frame, area: Rect, app: &App) {
         Span::styled(app.tool.name(), Style::default().fg(INK)),
     ];
 
+    if app.image_path.is_some() {
+        status.push(Span::styled("  ·  ", Style::default().fg(DIM)));
+        status.push(Span::styled(
+            if app.underlay_visible { "trace" } else { "trace off" },
+            Style::default().fg(MUTED),
+        ));
+    }
+
     if let Some((x0, y0, x1, y1)) = app.selection {
         let w = x1.abs_diff(x0) + 1;
         let h = y1.abs_diff(y0) + 1;
@@ -339,7 +354,7 @@ fn draw_footer(frame: &mut Frame, area: Rect, app: &App) {
             Span::styled(" :", Style::default().fg(INK)),
             Span::styled(command.to_string(), Style::default().fg(PAPER)),
             Span::styled("█", Style::default().fg(INK)),
-            Span::styled("  save · open · clear · q", Style::default().fg(DIM)),
+            Span::styled("  save · open · image · clear · q", Style::default().fg(DIM)),
         ])
     } else if let Some(message) = app.message() {
         Line::from(vec![
@@ -371,6 +386,8 @@ fn draw_footer(frame: &mut Frame, area: Rect, app: &App) {
                 Span::styled(" glyph   ", Style::default().fg(MUTED)),
                 Span::styled("- =", Style::default().fg(INK)),
                 Span::styled(" size   ", Style::default().fg(MUTED)),
+                Span::styled("tab", Style::default().fg(INK)),
+                Span::styled(" trace   ", Style::default().fg(MUTED)),
                 Span::styled("?", Style::default.fg(INK)),
                 Span::styled(" help   ", Style::default().fg(MUTED)),
                 Span::styled("q", Style::default().fg(INK)),
@@ -388,4 +405,13 @@ fn panel(title: &str) -> Block<`_> {
             format!(" {title} "),
             Style::default().fg(Color::Rgb(168, 168, 180)),
         ))
+}
+
+fn shade((r, g, b): (u8, u8, u8)) -> Color {
+    let f = 200u32;
+    Color::Rgb(
+(r as u32 * f / 255) as u8,
+(g as u32 * f / 255) as u8,
+        (b as u32 * f / 255) as u8,
+    )
 }

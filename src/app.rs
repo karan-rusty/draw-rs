@@ -4,6 +4,8 @@ use crossterm::event::MouseButton;
 use ratatui::{layout::Rect, style::Color};
 
 use crate::canvas::{Canvas, Cell, Rgb};
+use crate::underlay;
+use image::RgbaImage;
 use crate::geom;
 
 pub const INK: Color = Color::Rgb(245, 169, 127);
@@ -146,6 +148,11 @@ pub struct App {
     pub swatch_hits: Vec<(Rect, Rgb)>,
     pub glyph_hits: Vec<(Rect, char)>,
     pub brush_hits: Vec<(Rect, u8)>,
+    pub underlay: Vec<Cell>,
+    pub underlay_visible: bool,
+    pub image: Option<RgbaImage>,
+    pub image_path: Option<pathBuf>,
+    pub preview_requested: bool,
     clipboard: Option<Clip>,
     file: PathBuf,
     message: Option<(String, Instant)>,
@@ -178,6 +185,10 @@ impl App {
             swatch_hits: Vec::new(),
             glyph_hits: Vec::new(),
             brush_hits: Vec::new(),
+            underlay: Vec::new(),
+            underlay_visible: false,
+            image: None,
+            preview_requested: false,
             clipboard: None,
             file: PathBuf::from("sketch.json"),
             message: None,
@@ -198,6 +209,7 @@ impl App {
             self.anchor = None;
             self.preview.clear();
             self.selection = None;
+            self.rebuild_underlay();
         }
         self.cursor.0 = self.cursor.0.min(width.saturating_sub(1));
         self.cursor.1 = self.cursor.1.min(height.saturating_sub(1));
@@ -247,6 +259,41 @@ impl App {
     pub fn toggle_fill(&mut self) {
         self.fill_shapes = !self.fill_shapes;
         self.refresh_preview();
+    }
+
+    pub fn load_image(&mut self, path: &str) {
+        match image::open(path) {
+            Ok(opened) => {
+                self.image = Some(opened.to_rgba8());
+                self.image_path = Some(PathBuf::from(path));
+                self.underlay_visible = true;
+                self.rebuild_underlay();
+                self.notify(format!("tracing {path}"));
+            }
+            Err(err) => self.notify(format!("image failed: {err}")),
+        }
+    }
+
+    pub fn toggle_underlay(&mut self) {
+        if self.image.is_none() {
+            self.notify("no image loaded");
+            return;
+        }
+        self.underlay_visible = !self.underlay_visible;
+        self.notify(if self.underlay_visible {
+            "image underlay on"
+        } else {
+                "image underlay off"
+            });
+    }
+
+    fn rebuild_underlay(&mut self) {
+        self.underlay = match &self.image {
+            Some(image) if self.canvas.width > 0 && self.canvas.height > 0 => {
+                underlay::cells(image, self.canvas.width, self.canvas.height)
+            }
+            _ => Vec::new(),
+        };
     }
 
     pub fn notify(&mut self, text: impl Into<String>) {
@@ -305,6 +352,14 @@ impl App {
                 self.load();
             }
             "clear" => self.clear_canvas();
+        "image" | "img" => {
+            let path = parts.collect::<Vec<_>>().join(" ");
+            if path.is_empty() {
+                self.notify("usage: :image <path>");
+            } else {
+                self.load_image(&path);
+            }
+        }
         "help" => self.notify("press ? for keys"),
         "q" | "quit" => self.quit = true,
         _ => self.notify(format!("unknow command: {command}")),

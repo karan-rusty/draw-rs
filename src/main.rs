@@ -2,12 +2,16 @@ mod app;
 mod canvas;
 mod geom;
 mod ui;
+mod underlay;
 
 use std::io::stdout;
 use std::time::Duration;
 
 use crossterm::{
-    event::{self, DisableMouseCapture, EnableMouseCapture, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind},
+    event::{
+        self, DisableMouseCapture, EnableMouseCapture, Event, KeyCode, KeyEvent, KeyEventKind,
+        KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
+    },
     execute,
     terminal::{EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode},
 };
@@ -39,7 +43,11 @@ fn main() -> std::io::Result<()> {
     }
 
     disable_raw_mode()?;
-    execute!(terminal.backend_mut(), LeaveAlternateScreen, DisableMouseCapture)?;
+    execute!(
+        terminal.backend_mut(),
+        LeaveAlternateScreen,
+        DisableMouseCapture
+    )?;
     terminal.show_cursor()?;
     Ok(())
 }
@@ -85,6 +93,7 @@ fn handle_key(app: &mut App, key: KeyEvent) {
 
     match key.code {
         KeyCode::Char('q') => app.quit = true,
+        KeyCode::Tab => app.toggle_underlay(),
         KeyCode::Char(':') => app.open_command(),
         KeyCode::Esc => app.cancel(),
         KeyCode::Enter => app.press(),
@@ -96,8 +105,8 @@ fn handle_key(app: &mut App, key: KeyEvent) {
         KeyCode::Char(' ') => app.press(),
         KeyCode::Char('[') => app.cycle_glyph(-1),
         KeyCode::Char(']') => app.cycle_glyph(1),
-        KeyCode::Char('-') => | KeyCode::Char('-') => app.adjust_brush(-1);
-        KeyCode::Char('=') => | KeyCode::Char('+') => app.adjust_brush(1);
+        KeyCode::Char('-') | KeyCode::Char('-') => app.adjust_brush(-1),
+        KeyCode::Char('=') | KeyCode::Char('+') => app.adjust_brush(1),
         KeyCode::Char('f') => app.toggle_fill(),
         KeyCode::Char('p') => app.set_tool(Tool::Pencil),
         KeyCode::Char('e') => app.set_tool(Tool::Eraser),
