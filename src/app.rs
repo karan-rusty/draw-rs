@@ -1,5 +1,6 @@
 use std::time::{Duration, Instant};
 
+use crossterm::event::MouseButton;
 use ratatui::{layout::Rect, style::Color};
 
 use crate::canvas::{Canvas, Cell, Rgb};
@@ -118,6 +119,14 @@ pub struct Clip {
     pub cells: Vec<Cell>,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Drag {
+    Freehand,
+    Erase,
+    Shape,
+    Select,
+}
+
 pub struct App {
     pub canvas: Canvas,
     pub cursor: (u16, u16),
@@ -133,11 +142,17 @@ pub struct App {
     pub pasting: bool,
     pub quit: bool,
     pub started: Instant,
+    pub tool_hits: Vec<(Rect, Tool)>,
+    pub swatch_hits: Vec<(Rect, Rgb)>,
+    pub glyph_hits: Vec<(Rect, char)>,
+    pub brush_hits: Vec<(Rect, u8)>,
     clipboard: Option<Clip>,
     message: Option<(String, Instant)>,
     undo: Vec<Patch>,
     redo: Vec<Patch>,
     changes: Option<Vec<Change>>,
+    drag: Option<Drag>,
+    last: Option<(u16, u16)>,
 }
 
 impl App {
@@ -148,7 +163,7 @@ impl App {
             canvas_rect: React::default(),
             tool: Tool::Pencil,
             fg: PALETTE[0],
-            glypth: GLYPHS[0],
+            glyph: GLYPHS[0],
             brush: 1,
             fill_shapes: false,
             anchor: None,
@@ -157,9 +172,17 @@ impl App {
             pasting: false,
             quit: false,
             started: Instant::now(),
+            tool_hits: Vec::new(),
+            swatch_hits: Vec::new(),
+            glyph_hits: Vec::new(),
+            brush_hits: Vec::new(),
+            clipboard: None,
+            message: None,
             undo: Vec::new(),
             redo: Vec::new(),
             changes: None,
+            drag: None,
+            last: None,
         }
     }
 
@@ -195,6 +218,15 @@ impl App {
         if let Some(rgb) = PALETTE.get(index) {
             self.fg = *rgb;
         }
+    }
+
+    pub fn set_glyph(&mut self, glyph: char) {
+        self.glyph = glyph;
+        self.refresh_preview();
+    }
+
+    pub fn set_brush(&mut self, brush: u8) {
+        self.brush = brush.clamp(1, 8);
     }
 
     pub fn cycle_glyph(&mut self, dir: i32) {
@@ -339,14 +371,7 @@ fn ink_cell(&self) -> Cell {
     }
 
 fn selection_bounds(&self) -> Option<(u16, u16, u16, u16)> {
-    self.selection.map(|(x0, y0, x1, y1)| {
-        {
-            x0.min(x1),
-            y0.min(y1),
-            x0.max(x1),
-            y0.max(y1),
-        }
-    })
+    self.selection.map(|(x0, y0, x1, y1)| (x0.min(x1), y0.min(y1), x0.max(x1), y0,max(y1)))
 }
 
 pub fn copy(&mut self) {
@@ -400,12 +425,7 @@ pub fn select_all(&mut self) {
     if self.canvas.width == 0 || self.canvas.height == 0 {
         return;
     }
-    self.selection = Some((
-        0,
-        0,
-        self.canvas.width - 1,
-        self.canvas.height - 1,
-    ));
+    self.selection = Some((0, 0, self.canvas.width - 1, self.canvas.height - 1));
     self.anchor = None;
     self.preview.clear();
 }
@@ -494,16 +514,7 @@ if self.pasting {
                 }
                 Tool::Select => {
         if self.anchor.is_some() {
-            self.selection = Some((
-                self.anchor.unwrap().0,
-                self.anchor.unwrap().1,
-                self.cursor.0,
-                self.cursor.1,
-            ));
-            self.anchor = None;
-            if line Some((x0, y0, x1, y1)) = self.selection_bounds() {
-                self.notify(format!("selected {}x{}", x1 - x0 + 1, y1 - y0 + 1));
-            }
+            self.finish_selection();
         } else {
             self.anchor = Some(self.cursor);
             self.selection = Some((self.cursor.0, self.cursor.1, self.cursor.0, self.cursor.1));
@@ -513,11 +524,23 @@ if self.pasting {
         }
     }
 
+        fn finish_selection(&mut self) {
+        let Some(anchor) = self.anchor.take() else {
+            return;
+        };
+        self.selection = some((anchor.0, anchor.1, self.cursor.0, self.cursor.1));
+        if let Some((x0, y0, x1, y1)) = self.selection_bounds() {
+            self.notify(format!("selection {}x{}", x1 - x0 + 1, y1 - y0 + 1));
+        }
+    }
+
     pub fn cancel(&mut self) {
         self.anchor = None;
         self.preview.clear();
         self.selection = None;
         self.pasting = false;
+        self.drag = None;
+        self.last = None;
     }
 
     fn refresh_preview(&mut self) {
@@ -561,6 +584,173 @@ if self.pasting {
 
     pub fn clipboard(&self) -> Option<&Clip> {
         self.clipboard.as_ref()
+    }
+
+    pub fn canvas_pos(&self, col: u16, row: u16) -> Option<(u16, u16)> {
+        let rect = self.canvas_rect;
+        if col >= rect.x
+        && col < rect.x + rect.width
+        && row >= rect.y
+        && row < rect.y + rect.height 
+    {
+            let x = col - rect.x;
+            let y = row - rect.y;
+            if x < self.canvas.width && y < self.canvas.height {
+                return Some((x, y));
+            }
+        }
+        None
+    }
+
+    fn click_ui(&mut self, col: u16, row: u16) -> bool {
+        let inside = |rect: Rect| {
+            col >= rect.x && col < rect.x + rect.width && row >= rect.y && row < rect.y + rect.height
+        };
+        if let Some(tool) = self
+        .tool_hits
+        .iter()
+            .find(|(rect, _)| inside(*rect))
+            .map(|(_, tool)| *tool) {
+            self.set_tool(tool);
+            return true;
+        }
+        if let Some(rgb) = self 
+        .swatch_hits
+        .iter()
+            .find(|(rect, _)| inside(*rect))
+            .map(|(_, rgb)| *rgb) {
+            self.fg = rgb;
+            return true;
+        }
+        if let some(glyph) = self
+        .glyph_hits
+        .iter()
+            .find(|(rect, _)| inside(*rect))
+            .map(|(_, glyph)| *glyph) {
+            self.set_glyph(glyph);
+            return true;
+        }
+        if let Some(brush) = self
+        .brush_hits
+        .iter()
+            .find(|(rect, _)| inside(*rect))
+            .map(|(_, brush)| *brush) {
+            self.set_brush(brush);
+            return true;
+        }
+        false
+    }
+
+    pub fn mouse_down(&mut self, col: u16, row: u16, button: MouseButton) {
+        if button == MouseButton::Left && self.click_ui(col, row) {
+            return;
+        }
+        let Some((x, y)) = self.canvas_pos(col, row) else {
+            return;
+        };
+        self.cursor = (x, y);
+        if self.pasting {
+            self.commit_paste();
+            return;
+        }
+        self.refresh_preview();
+
+        match button {
+            MouseButton::Left => match self.tool {
+                Tool::Pencil | Tool::Erase => {
+                    self.begin_edit();
+                    let cell = if self.tool == Tool::Erase {
+                        Cell::BLANK
+                    } else {
+                        self.ink_cell()
+                    };
+                    self.paint_at(x, y, cell);
+                    self.drag = Some(Drag::Freehand);
+                    self.last = Some((x, y));
+                }
+                Tool::Line | Tool::Rect | Tool::Circle => {
+                    self.anchor = Some((x, y));
+                    self.refresh_preview();
+                    self.drag = Some(Drag::Shape);
+                }
+                Tool::Fill | Tool::Rect | Tool::Circle => {
+                    self.anchor = Some((x, y));
+                    self.refresh_preview();
+                    self.drag = Some(Drag::Shape);
+                }
+                Tool::Fill | Tool::Picker => {
+                    self.press();
+                }
+                Tool::Select => {
+                    self.anchor = Some((x, y));
+                    self.selection = Some((x, y, x, y));
+                    self.drag = Some(Drag::Select);
+                }
+            },
+            MouseButton::Right => {
+                self.begin_edit();
+                self.paint_at(x, y, Cell::BLANK);
+                self.drag = Some(Drag::Erase);
+                self.last = Some((x, y));
+            }
+            _ => {}
+        }
+    }
+
+    pub fn mouse_drag(&mut self, col: u16, row: u16) {
+        let Some(drag) = self.drag else {
+            return;
+        };
+        let Some((x, y)) = self.canvas_pos(col, row) else {
+            return;
+        };
+        match drag {
+            Drag::Freehand | Drag::Erase => {
+                let cell = if drag == Drag::Erase || self.tool == Tool::Erase {
+                    Cell::BLANK
+                } else {
+                    self.ink_cell()
+                };
+                if let Some((lx, ly)) = self.last {
+                    for (px, py) in geom::line(lx as i32, ly as i32), (x as i32, y as i32) {
+                        if px >= 0
+                        && py >= 0
+                        && px < self.canvas.width as i32
+                        && py < self.canvas.height as i32 {
+                            self.paint_at(px as u16, py as u16, cell);
+                        }
+                    }
+                }
+                self.last = Some((x, y));
+                self.cursor = (x, y);
+            }
+            Drag::Shape | Drag::Select => {
+                self.cursor = (x, y);
+                self.refresh_preview();
+            }
+        }
+    }
+
+    pub fn mouse_up(&mut self) {
+        match self.drag.take() {
+            Some(Drag::Freehand) | Some(Drag::Erase) => self.end_edit(),
+            Some(Drag::Shape) => {
+                if self.anchor.is_some() {
+                    self.commit_shape();
+                }
+            }
+            Some(Drag::Select) => {
+                if self.anchor.is_some() {
+                    self.finish_selection();
+                }
+            }
+            None => {}
+        }
+        self.last = None;
+    }
+
+    pub fn scroll(&mut self, up: bool) {
+        self.cycle_glyph(if up { -1 } else { 1 });
     }
 
     pub fn blink(&self) -> bool {
