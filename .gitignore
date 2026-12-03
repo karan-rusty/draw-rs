@@ -1,2 +1,4 @@
 target
 sketch.json
+*.orig
+*.reg

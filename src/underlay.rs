@@ -1,8 +1,9 @@
 use image::{RgbaImage, imageops::FilterType};
 
-use crate::canvas::{Cell, Rgb};
+use crate::canvas::Cell;
+use crate::color::Rgb;
 
-const BACKDROP: Rgb = (18, 18, 22);
+const BACKDROP: Rgb = Rgb(18, 18, 22);
 
 fn pixel_color(pixel: &image::Rgba<u8>) -> Option<Rgb> {
     let alpha = pixel[3] as u32;
@@ -12,7 +13,7 @@ fn pixel_color(pixel: &image::Rgba<u8>) -> Option<Rgb> {
     let mix = |channel: u8, back: u8| {
         ((channel as u32 * alpha + back as u32 * (255 - aplha)) / 255) as u8
     };
-    Some((
+    Some(Rgb(
         mix(pixel[0], BACKDROP.0),
         mix(pixel[1], BACKDROP.1),
         mix(pixel[2], BACKDROP.2),

@@ -1,45 +1,18 @@
 use std::time::{Duration, Instant};
 
 use crossterm::event::MouseButton;
-use ratatui::{layout::Rect, style::Color};
+use ratatui::layout::Rect;
 
-use crate::canvas::{Canvas, Cell, Rgb};
+use crate::canvas::{Canvas, Cell};
+use crate::color::{PALETTE, Rgb};
 use crate::geom;
 use crate::kitty;
 use crate::underlay;
 use image::RgbaImage;
 
-pub const INK: Color = Color::Rgb(245, 169, 127);
-pub const PAPER: Color = Color::Rgb(232, 232, 232);
-pub const MUTED: Color = Color::Rgb(110, 110, 122);
-pub const DIM: Color = Color::Rgb(62, 62, 74);
-
-pub const PALETTE: [Rgb; 16] = [
-    (245, 169, 127),
-    (238, 212, 159),
-    (166, 209, 137),
-    (139, 213, 202),
-    (137, 180, 250),
-    (202, 158, 230),
-    (243, 139, 168),
-    (232, 232, 232),
-    (205, 124, 88),
-    (194, 158, 90),
-    (112, 166, 86),
-    (78, 160, 148),
-    (82, 128, 196),
-    (132, 98, 162),
-    (174, 80, 114),
-    (108, 108, 122),
-]
-
-    pub const GLYPHS: [char; 16] = [
+pub const GLYPHS: [char; 16] = [
     '█', '▓', '▒', '░', '●', '○', '◆', '◇', '▲', '△', '✚', '✱', '@', '#', '%', '*',
 ];
-
-pub fn color(rgb: Rgb) -> Color {
-    Color::Rgb(rgb.0, rgb.1, rgb.2)
-}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Tool {
@@ -65,7 +38,7 @@ impl Tool {
         Tool::Picker,
     ];
 
-    pub fn name(self) -> &`static str {
+    pub fn name(self) -> &'static str {
         match self {
             Tool::Pencil => "pencil",
             Tool::Eraser => "eraser",

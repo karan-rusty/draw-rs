@@ -1,7 +1,9 @@
 mod app;
 mod canvas;
+mod color;
 mod geom;
 mod kitty;
+mod theme;
 mod ui;
 mod underlay;
 

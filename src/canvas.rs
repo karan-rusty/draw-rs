@@ -15,7 +15,7 @@ pub struct Cell {
 impl Cell {
     pub const BLANK: Self = Self {
         ch: ' ',
-        fg: (232, 232, 232),
+        fg: Rgb(232, 232, 232),
         bg: None,
     };
 
@@ -24,14 +24,11 @@ impl Cell {
     }
 
     pub fn fg_color(&self) -> Color {
-        Color::Rgb(self.fg.0, self.fg.1, self.fg.2)
+        self.fg.into()
     }
 
     pub fn bg_color(&self) -> Color {
-        match self.bg {
-            Some((r, g, b)) => Color::Rgb(r, g, b),
-            None => Color::Reset,
-        }
+        self.bg.map_or(Color::Reset, Color::from)
     }
 }
 
@@ -125,7 +122,7 @@ mod tests {
     fn wall() -> Cell {
         Cell {
             ch: '#',
-            fg: (255, 255, 255),
+            fg: Rgb(255, 255, 255),
             bg: None,
         }
     }

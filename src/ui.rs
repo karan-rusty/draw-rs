@@ -6,13 +6,15 @@ use ratatui::{
     widgets::{Block, BorderType, Clear, Paragraph},
 };
 
-use crate::app::{color, App, DIM, GLYPHS, INK, MUTED, PALETTE, PAPER, Tool};
+use crate::app::{App, GLYPHS, Tool};
+use crate::color::{PALETTE, Rgb};
+use crate::theme::{ACCENT, DIM, MUTED, OVERLAY_BG, SELECTED_BG, SELECTION_BG, SUBTLE, TEXT};
 
 pub fn draw(frame: &mut Frame, app: &mut App) {
     let area = frame.area();
     if area.width < 34 || area.height < 10 {
         frame.render_widget(
-            Paragraph::new("smudge nees a little more room").style(Style::default().fg(PAPER)),
+            Paragraph::new("smudge nees a little more room").style(Style::default().fg(TEXT)),
             area,
         );
         return;
@@ -51,14 +53,17 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
 
 fn draw_header(frame: &mut Frame, area: Rect, app: &APP) {
     let logo = Line::from(vec![
-        Span::styled(" ▓▒░ ", Style::default().fg(INK)),
+        Span::styled(" ▓▒░ ", Style::default().fg(ACCENT)),
         Span::styled(
             "s m u d g e",
-            Style::default().fg(PAPER).add_modifier(Modifier::BOLD),
+            Style::default().fg(TEXT).add_modifier(Modifier::BOLD),
         ),
-        Span::styled(" ▓▒░", Style::default().fg(INK)),
+        Span::styled(" ▓▒░", Style::default().fg(ACCENT)),
         Span::styled("  ", Style::default()),
-        Span::styled(format!("{}", app.glyph), Style::default().fg(color(app.fg))),
+        Span::styled(
+            format!("{}", app.glyph),
+            Style::default().fg(Color::from(app.fg)),
+        ),
         Span::styled("  a tiny terminal sketchpad", Style::default().fg(MUTED)),
     ]);
     frame.render_widget(Paragraph::new(logo), area);
@@ -77,15 +82,15 @@ fn draw_tools(frame: &mut Frame, area: Rect, app: &mut App) {
             *tool,
         ));
         let selected = *tool == app.tool;
-        let mut style = Style::default().fg(if selected { PAPER } else { MUTED });
+        let mut style = Style::default().fg(if selected { TEXT } else { MUTED });
         if selected {
-            style = style.bg(Color::Rgb(48, 42, 38));
+            style = style.bg(SELECTED_BG);
         }
         rows.push(Line::from(vec![
             Span::styled(if selected { " ▌ " } else { "  " }, style),
             Span::styled(format!("{} {:<7}", tool.icon(), tool.name()), style),
             Span::styled(format!(" {}", tool.key()),
-            Style::default().fg(if selected { INK } else { DIM }),
+            Style::default().fg(if selected { ACCENT } else { DIM }),
             ),
         ]));
     }
@@ -105,8 +110,7 @@ fn draw_ink(frame: &mut Frame, area: Rect, app: &mut App) {
     app.glyph_hits.clear();
     app.brush_hit.clear();
 
-    let (r, g, b) = fg;
-    let hex = format!("#{r:02x}{g:02x}{b:02x}");
+    let hex = fg.hex();
     let mut lines = Vec::new();
 
     for row in 0..2 {
@@ -115,12 +119,12 @@ fn draw_ink(frame: &mut Frame, area: Rect, app: &mut App) {
             let index = row * 8 + col;
             let rgb = PALETTE[index];
             let selected = fg == rgb;
-            let style = Style::default().fg(color(rgb)).add_modifier(if selected {
-                Modifier::REVERSED
-            } else {
-                    Modifier::empty()
-                });
-            spans.push(Span::styled(" ", Style::default()));
+            .add_modifier(if selected {
+                    Modifier::REVERSED
+                } else {
+                        Modifier::empty()
+                    });
+            spans.push(Span::styled("██", Style::default()));
         }
     }
     lines.push(Line::from(spans));
@@ -129,7 +133,7 @@ fn draw_ink(frame: &mut Frame, area: Rect, app: &mut App) {
 lines.push(Line::from(""));
 lines.push(Line::from(vec![
     Span::styled("  fg    ", Style::default().fg(MUTED)),
-    Span::styled(hex, Style::default().fg(PAPER)),
+    Span::styled(hex, Style::default().fg(TEXT)),
 ]));
 lines.push(Line::from(""));
 lines.push(Line::from(Span::styled(
@@ -143,7 +147,7 @@ for row in 0..2 {
         let value = GLYPHS[row * 8 + col];
         let selected = glyph == value;
         let style = Style::default()
-            .fg(if selected { PAPER } else { MUTED })
+            .fg(if selected { TEXT } else { MUTED })
             .add_modifier(if selected {
                 Modifier::REVERSED
             } else {
@@ -167,7 +171,7 @@ for i in 1..=8 {
     let on = i <= brush;
     pips.push(Span::styled(
         if on { "▰" } else { "▱" },
-        Style::default().fg(if on { INK } else { DIM }),
+        Style::default().fg(if on { ACCENT } else { DIM }),
     ));
     app.brush_hits.push((Rect::new(inner.x + 8 + i as u16, inner.y + 9, 1, 1), i));
 }
@@ -243,7 +247,7 @@ if let Some((x0, y0, x1, y1)) = app.selection {
             if x < app.canvas.width && y < app.canvas.height {
                 let border = x == x0 || x == x1 || y == y0 || y == y1;
                 let out = &mut buf[(inner.x + x, inner.y + y)];
-                out.set_bg(Color::Rgb(42, 47, 66));
+                out.set_bg(SELECTION_BG);
                 if border {
                         let ant = if x.wrapping_add(y).wrapping_add(phase) % 2 == 0 {
    '▚'
@@ -251,7 +255,7 @@ if let Some((x0, y0, x1, y1)) = app.selection {
                             '▞'
                         };
                         out.set_char(ant);
-                    out.set_fg(INK);
+                    out.set_fg(ACCENT);
                 }
             }
         }
@@ -289,9 +293,9 @@ if let Some((x0, y0, x1, y1)) = app.selection {
 }
 
 if let Some((ax, ay)) = app.anchor {
-    let out = &mut buf[inner.x + ax, inner.y + ay];
+    let out = &mut buf[(inner.x + ax, inner.y + ay)];
     out.set_char('+');
-    out.set_fg(INK);
+    out.set_fg(ACCENT);
     out.set_by(Color::Reset);
 }
 
@@ -304,7 +308,7 @@ let (cx, cy) = app.cursor;
     }
         out.set_style(
             Style::default()
-            .fg(color(app.fg))
+            .fg(Color::from(app.fg))
                 .add_modifier(Modifier::REVERSED),
         );
     } else if cell.is_blank() {
@@ -313,17 +317,16 @@ let (cx, cy) = app.cursor;
         out.set_bg(Color::Reset);
     }
 }
-}
 
 fn draw_footer(frame: &mut Frame, area: Rect, app: &App) {
     let (x, y) = app.cursor;
     let mut status = vec![
         Span::styled(" x ", Style::default().fg(MUTED)),
-        Span::styled(format!("{x:02}"), Style::default().fg(PAPER))),
+        Span::styled(format!("{x:02}"), Style::default().fg(TEXT)),
         Span::styled("  y ", Style::default().fg(MUTED)),
-        Span::styled(format!("{y:02}"), Style::default().fg(PAPER)),
+        Span::styled(format!("{y:02}"), Style::default().fg(TEXT)),
         Span::styled("   ·   ", Style::default().fg(DIM)),
-        Span::styled(app.tool.name(), Style::default().fg(INK)),
+        Span::styled(app.tool.name(), Style::default().fg(ACCENT)),
     ];
 
     if app.image_path.is_some() {
@@ -344,7 +347,7 @@ fn draw_footer(frame: &mut Frame, area: Rect, app: &App) {
         status.push(Span::styled("  ·  ", Style::default().fg(DIM)));
         status.push(Span::styled(
             format!("sel {w}x{h}"),
-            Style::default().fg(PAPER),
+            Style::default().fg(TEXT),
         ));
     }
     status.push(Span::styled("  ·  ", Style::default().fg(DIM)));
@@ -369,9 +372,9 @@ fn draw_footer(frame: &mut Frame, area: Rect, app: &App) {
 
     let hints = if let Some(command) = app.command() {
         Line::from(vec![
-            Span::styled(" :", Style::default().fg(INK)),
-            Span::styled(command.to_string(), Style::default().fg(PAPER)),
-            Span::styled("█", Style::default().fg(INK)),
+            Span::styled(" :", Style::default().fg(ACCENT)),
+            Span::styled(command.to_string(), Style::default().fg(TEXT)),
+            Span::styled("█", Style::default().fg(ACCENT)),
             Span::styled(
                 " save · open · image · clear · q",
                 Style::default().fg(DIM),
@@ -379,41 +382,41 @@ fn draw_footer(frame: &mut Frame, area: Rect, app: &App) {
         ])
     } else if let Some(message) = app.message() {
         Line::from(vec![
-            Span::styled(" ▸ ", Style::default().fg(INK)),
-            Span::styled(message.to_string(), Style::default().fg(PAPER)),
+            Span::styled(" ▸ ", Style::default().fg(ACCENT)),
+            Span::styled(message.to_string(), Style::default().fg(TEXT)),
         ])
     } else if app.tool == Tool::Select || app.pasting {
             Line::from(vec![
-                Span::styled(" space", Style::default().fg(INK)),
+                Span::styled(" space", Style::default().fg(ACCENT)),
                 Span::styled(" select   ", Style::default().fg(MUTED)),
-                Span::styled("^a", Style::default().fg(INK)),
+                Span::styled("^a", Style::default().fg(ACCENT)),
                 Span::styled(" all   ", Style::default().fg(MUTED)),
-                Span::styled("^c", Style::default().fg(INK)),
+                Span::styled("^c", Style::default().fg(ACCENT)),
                 Span::styled(" copy   ", Style::default().fg(MUTED)),
-                Span::styled("^x", Style::default().fg(INK)),
+                Span::styled("^x", Style::default().fg(ACCENT)),
                 Span::styled(" cut   ", Style::default().fg(MUTED)),
-                Span::styled("^v", Style::default().fg(INK)),
+                Span::styled("^v", Style::default().fg(ACCENT)),
                 Span::styled(" paste   ", Style::default().fg(MUTED)),
-                Span::styled("esc", Style::default().fg(INK)),
+                Span::styled("esc", Style::default().fg(ACCENT)),
                 Span::styled(" drop", Style::default().fg(MUTED)),
             ])
         } else {
             Line::from(vec![
-                Span::styled(" f", Style::default().fg(INK)),
+                Span::styled(" f", Style::default().fg(ACCENT)),
                 Span::styled(" solid   ", Style::default().fg(MUTED)),
-                Span::styled("^z", Style::default().fg(INK)),
+                Span::styled("^z", Style::default().fg(ACCENT)),
                 Span::styled(" undo   ", Style::default().fg(MUTED)),
-                Span::styled("[ ]", Style::default().fg(INK)),
+                Span::styled("[ ]", Style::default().fg(ACCENT)),
                 Span::styled(" glyph   ", Style::default().fg(MUTED)),
-                Span::styled("- =", Style::default().fg(INK)),
+                Span::styled("- =", Style::default().fg(ACCENT)),
                 Span::styled(" size   ", Style::default().fg(MUTED)),
-                Span::styled("tab", Style::default().fg(INK)),
+                Span::styled("tab", Style::default().fg(ACCENT)),
                 Span::styled(" trace   ", Style::default().fg(MUTED)),
-                Span::styled("v", Style::default().fg(INK)),
+                Span::styled("v", Style::default().fg(ACCENT)),
                 Span::styled(" view   ", Style::default().fg(MUTED)),
-                Span::styled("?", Style::default.fg(INK)),
+                Span::styled("?", Style::default.fg(ACCENT)),
                 Span::styled(" help   ", Style::default().fg(MUTED)),
-                Span::styled("q", Style::default().fg(INK)),
+                Span::styled("q", Style::default().fg(ACCENT)),
                 Span::styled(" quit", Style::default().fg(MUTED)),
             ])
         };
@@ -433,22 +436,22 @@ fn draw_help(frame: &mut Frame, area: Rect) {
 
     let block = Block::bordered()
         .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(INK))
-        .style(Style::default().bg(Color::Rgb(24, 24, 30)))
-        .title(Span::styled(" smudge · keys ", Style::default().fg(INK)));
+        .border_style(Style::default().fg(ACCENT))
+        .style(Style::default().bg(OVERLAY_BG))
+        .title(Span::style(" smudge · keys ", Style::default().fg(ACCENT)));
     let inner = block.inner(popup);
     frame.render_widget(block, popup);
 
     let head = |left: &'static str, mid: &'static str, right: &'static str| {
         Line::from(vec![
-            Span::styled(format!("  {left:<16}"), Style::default().fg(INK)),
-            Span::styled(format!("{mid:<19}"), Style::default().fg(INK)),
-            Span::styled(right.to_string(), Style::default().fg(INK)),
+            Span::styled(format!("  {left:<16}"), Style::default().fg(ACCENT)),
+            Span::styled(format!("{mid:<19}"), Style::default().fg(ACCENT)),
+            Span::styled(right.to_string(), Style::default().fg(ACCENT)),
         ])
     };
     let row = |left: &'static str, mid: &'static str, right: &'static str| {
         Line::from(vec![
-            Span::styled(format!("  {left:<16}"), Style::default().fg(PAPER)),
+            Span::styled(format!("  {left:<16}"), Style::default().fg(TEXT)),
             Span::styled(format!("{mid:<19}"), Style::default().fg(MUTED)),
             Span::styled(right.to_string(), Style::default().fg(MUTED)),
         ])
@@ -470,12 +473,12 @@ fn draw_help(frame: &mut Frame, area: Rect) {
         row("ESC cancel", "?  close", ""),
         Line::from(""),
         Line::from(vec![
-            Span::styled("      ▓▒░ ", Style::default().fg(INK)),
+            Span::styled("      ▓▒░ ", Style::default().fg(ACCENT)),
             Span::styled(
                 "draw something",
-                Style::default().fg(PAPER).add_modifier(Modifier::BOLD),
+                Style::default().fg(TEXT).add_modifier(Modifier::BOLD),
             ),
-            Span::styled(" ░▒▓", Style::default().fg(INK)),
+            Span::styled(" ░▒▓", Style::default().fg(ACCENT)),
         ]),
     ];
     frame.render_widget(Paragraph::new(lines), inner);
@@ -487,15 +490,10 @@ fn panel(title: &str) -> Block<'_> {
         .border_style(Style::default().fg(DIM))
         .title(Span::styled(
             format!(" {title} "),
-            Style::default().fg(Color::Rgb(168, 168, 180)),
+            Style::default().fg(SUBTLE),
         ))
 }
 
-fn shade((r, g, b): (u8, u8, u8)) -> Color {
-    let f = 200u32;
-    Color::Rgb(
-        (r as u32 * f / 255) as u8,
-        (g as u32 * f / 255) as u8,
-        (b as u32 * f / 255) as u8,
-    )
+fn shader(rgb: Rgb) -> Color {
+    rgb.dim(200).into()
 }
