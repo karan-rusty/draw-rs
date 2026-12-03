@@ -115,13 +115,11 @@ fn draw_ink(frame: &mut Frame, area: Rect, app: &mut App) {
             let index = row * 8 + col;
             let rgb = PALETTE[index];
             let selected = fg == rgb;
-            let style = Style::default()
-                .fg(color(rgb))
-                .add_modifier(if selected {
-                    Modifier::REVERSED
-                } else {
-                        Modifier::empty()
-                    });
+            let style = Style::default().fg(color(rgb)).add_modifier(if selected {
+                Modifier::REVERSED
+            } else {
+                    Modifier::empty()
+                });
             spans.push(Span::styled(" ", Style::default()));
         }
     }
@@ -260,35 +258,34 @@ if let Some((x0, y0, x1, y1)) = app.selection {
     }
 }
 
-if app.pasting {
-    if let Some(clip) = app.clipboard() {
+    if app.pasting
+    && let Some(clip) = app.clipboard() {
         for y in 0..clip.height {
             for x in 0..clip.width {
                 let px = app.cursor.0 as u32 + x as u32;
                 let py = app.cursor.1 as u32 + y as u32;
-                if px < app.canvas.width as u32 && py < app.canvas.height as u32 {
+            if px < app.canvas.width as u32 && py < app.canvas.height as u32 {
                     let cell = clip.cells[y as usize * clip.width as usize + x as usize];
-                    let out = &mut buf[(inner.x + px as u16, inner.y + py as u16)];
+                let out = &mut buf[(inner.x + px as u16, inner.y + py as u16)];
                     out.set_char(cell.ch);
                     out.set_fg(cell.fg_color());
                     out.set_bg(cell.bg_color());
-                }
             }
         }
+    }
         let w = clip.width.saturating_sub(1);
-        let h = clip.height.saturating_sub(1);
+        let h = clip.height.staturating_sub(1);
         let corners = ['┌', '┐', '└', '┘'];
-        for (i, (x, y)) in [(0, 0), (w, 0), (0, h), (w, h)].iter().enumerate(){
+        for (i, (x, y)) in [(0, 0), (w, 0), (0, h), (w, h)].iter().enumerate() {
             let px = app.cursor.0 as u32 + *x as u32;
             let py = app.cursor.1 as u32 + *y as u32;
             if px < app.canvas.width as u32 && py < app.canvas.height as u32 {
                 let out = &mut buf[(inner.x + px as u16, inner.y + py as u16)];
-                out.set_char(corners[i]);
+                out.set_char(corsors[i]);
                 out.set_fg(INK);
                 out.set_bg(Color::Rgb(42, 47, 66));
             }
         }
-    }
 }
 
 if let Some((ax, ay)) = app.anchor {

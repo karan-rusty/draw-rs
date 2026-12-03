@@ -4,10 +4,10 @@ use crossterm::event::MouseButton;
 use ratatui::{layout::Rect, style::Color};
 
 use crate::canvas::{Canvas, Cell, Rgb};
-use crate::underlay;
-use crate::kitty;
-use image::RgbaImage;
 use crate::geom;
+use crate::kitty;
+use crate::underlay;
+use image::RgbaImage;
 
 pub const INK: Color = Color::Rgb(245, 169, 127);
 pub const PAPER: Color = Color::Rgb(232, 232, 232);
@@ -827,10 +827,7 @@ if self.pasting {
 
     pub fn canvas_pos(&self, col: u16, row: u16) -> Option<(u16, u16)> {
         let rect = self.canvas_rect;
-        if col >= rect.x
-        && col < rect.x + rect.width
-        && row >= rect.y
-        && row < rect.y + rect.height 
+    if col >= rect.x && col < rect.x + rect.width && row >= rect.y && row < rect.y + rect.height
     {
             let x = col - rect.x;
             let y = row - rect.y;
@@ -843,7 +840,10 @@ if self.pasting {
 
     fn click_ui(&mut self, col: u16, row: u16) -> bool {
         let inside = |rect: Rect| {
-            col >= rect.x && col < rect.x + rect.width && row >= rect.y && row < rect.y + rect.height
+        col >= rect.x
+        && col < rect.x + rect.width
+        && row >= rect.y
+        && row < rect.y + rect.height
         };
         if let Some(tool) = self
         .tool_hits
@@ -978,11 +978,7 @@ if self.pasting {
                     self.commit_shape();
                 }
             }
-            Some(Drag::Select) => {
-                if self.anchor.is_some() {
-                    self.finish_selection();
-                }
-            }
+        Some(Drag::Select) => self.finish_selection(),
             None => {}
         }
         self.last = None;
@@ -993,7 +989,7 @@ if self.pasting {
     }
 
     pub fn blink(&self) -> bool {
-        (self.started.elapsed().as_millis() / 500) % 2 == 0
+    (self.started.elapsed().as_millis() / 500).is_multiple_of(2)
     }
 }
 
