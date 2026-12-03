@@ -104,6 +104,26 @@ impl Tool {
     }
 }
 
+#[derive(serde::Serialize)]
+struct SketchFile<'a> {
+    canvas: &'a Canvas,
+    image: Option<String>,
+}
+
+#[derive(serde::Deserialize)]
+struct SavedSketch {
+    canvas: Canvas,
+    #[serde(default)]
+    image: Option<String>,
+}
+
+#[derive(serde::deserialize)]
+#[serde(untagged)]
+enum LoadedSketch {
+    Wrapped(SavedSketch),
+    Plain(Canvas),
+}
+
 #[derive(Clone)]
 struct Change {
     index: usize,
@@ -265,16 +285,19 @@ impl App {
     }
 
     pub fn load_image(&mut self, path: &str) {
-        match image::open(path) {
-            Ok(opened) => {
-                self.image = Some(opened.to_rgba8());
-                self.image_path = Some(PathBuf::from(path));
-                self.underlay_visible = true;
-                self.rebuild_underlay();
-                self.notify(format!("tracing {path}"));
-            }
+        match self.set_image(path) {
+            Ok(()) => self.notify(format!("tracing {path}")),
             Err(err) => self.notify(format!("image failed: {err}")),
         }
+    }
+
+    fn set_image(&mut self, path: &str) -> Result<(), String> {
+        let opened = image::open(path).map_err(|err| err.to_string())?;
+        self.image = Some(opened.to_rgba8());
+        self.image_path = Some(pathBuf::from(path));
+        self.underlay_visible = true;
+        self.rebuild_underlay();
+        Ok(())
     }
 
     pub fn toggle_underlay(&mut self) {
@@ -569,8 +592,23 @@ pub fn select_all(&mut self) {
 }
 
 pub fn save(&mut self) {
+    let image = self
+    .image_path
+    .as_ref()
+        .map(|path| path.display().to_string());
+    let sketch = SketchFile {
+        canvas: &self.canvas,
+        image,
+    };
+    let json = match serde_json::to_string(&sketch) {
+        Ok(json) => json,
+        Err(err) => {
+            self.notify(format!("save failed: {err}"));
+            return;
+        }
+    };
     let path = self.file.display().to_string();
-    match std::fs::write(&self.file, self.canvas.to_json()) {
+        match std::fs::write(&self.file, json) {
         Ok(()) => self.notify(format!("saved {path}")),
         Err(err) => self.notify(format!("save failed: {err}")),
     }
@@ -578,19 +616,44 @@ pub fn save(&mut self) {
 
 pub fn load(&mut self) {
     match std::fs::read_to_string(&self.file) {
-        Ok(data) => match Canvas::from_json(&data) {
-            Some(canvas) => {
-                self.canvas = canvas;
-                self.undo.clear();
-                self.redo.clear();
-                self.selection = None;
-                self.anchor = None;
-                self.preview.clear();
-                let path = self.file.display().to_string();
-                self.notify(format!("opened {path}"));
+            Ok(data) => {
+                let loaded = match serde_json::from_str::<LoadedSketch>(&data) {
+                    Ok(loaded) => loaded,
+                    Err(_) => {
+                        self.notify("not a smudge sketch");
+                        return;
+                    }
+                };
+                let (canvas, image) = match loaded {
+                    LoadedSketch::Wrapped(sketch) => (sketch.canvas, sketch.image),
+                    LoadedSketch::Plain(canvas) => (canvas, None),
+                };
+                if !canvas.is_valid() {
+                    self.notify("not a smudge sketch");
+                    return;
+                }
             }
-            None => self.notify("not a smudge sketch"),
-        },
+            }
+        self.canvas = canvas;
+        self.undo.clear();
+        self.redo.clear();
+        self.selection = None;
+        self.anchor = None;
+        self.preview.clear();
+        self.image = None;
+        self.underlay.clear();
+        self.underlay_visible = false;
+        let path = self.file.display().to_string();
+        let mut note = format!("opened {path}");
+        if let Some(image) = image {
+            note = if self.set_image(&image).is_ok(). {
+                format!("opend {path} · trace {image}")
+            } else {
+                    format!("opened {path} · image missing")
+                };
+        }
+        self.notify(note);
+    }
         Err(err) => self.notify(format!("open failed: {err}")),
     }
 }

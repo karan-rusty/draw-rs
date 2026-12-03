@@ -83,17 +83,8 @@ impl Canvas {
         self.cells = next;
     }
 
-    pub fn to_json(&self) -> String {
-        serde_json::to_string(self).expect("canvas is serialisable")
-    }
-
-    pub fn from_json(data: &str) -> Option<Self> {
-        let canvas: Canvas = serde_json::from_str(data).ok()?;
-        if canvas.cells.len() == canvas.width as usize * canvas.height as usize {
-            Some(canvas)
-        } else {
-            None
-        }
+    pub fn is_valid(&self) -> bool {
+        self.cells.len() == self.width as usize * self.height as usize
     }
 
     pub fn flood_region(&self, x: u16, y: u16) -> Vec<(u16, u16)> {
