@@ -126,3 +126,43 @@ impl Canvas {
         region
     }
 }
+
+#[cfg[test]]
+mod tests {
+    use super::*;
+
+    fn wall() -> Cell {
+        Cell {
+            ch: '#',
+            fg: (255, 255, 255),
+            bg: None,
+        }
+    }
+
+    #[test]
+    fn flood_stops_at_walls() {
+        let mut canvas = Canvas::new(5, 5);
+        for x in 0..5 {
+            canvas.set(x, 0, wall());
+            canvas.set(x, 4, wall());
+        }
+        for y in 0..5 {
+            canvas.set(0, y, wall());
+            canvas.set(4, y, wall());
+        }
+
+        let region = canvas.flood_region(2, 2);
+        assert_eq!(region.len(), 9);
+        assert!(region.contains(&(2, 2)));
+        assert!(!region.contains(&(0, 0)));
+    }
+
+    #[test]
+    fn resize_keep_the_top_left() {
+        let mut canvas = Canvas::new(3, 3);
+        canvas.set(1, 1, wall());
+        canvas.resize(5, 5);
+        assert_eq!(canvas.get(1, 1).ch, '#');
+        assert_eq!(canvas.get(4, 4).is_blank());
+    }
+}

@@ -84,3 +84,51 @@ pub fn circle(center: (i32, i32), radius: i32, filled: bool) -> Vec<(i32, i32)> 
     }
     points
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn line_covers_both_ends() {
+        let points = line((1, 2), (7, 5));
+        assert_eq!(points.first(), Some(&(1, 2)));
+        assert_eq!(points.last(), Some(&(7, 5)));
+        assert_eq!(points.len(), 7);
+        for pair in points.windows(2) {
+            assert!((pair[0].0 - pair[1].0).abs() <= 1);
+            assert!((pair[0].1 - pair[1].1).abs() <= 1);
+        }
+    }
+
+    #[test]
+    fn hollow_rect_keeps_inside_empty() {
+        let points = rect((0, 0), (4, 3), false);
+        assert_eq!(points.len(), 14);
+        assert!(points.contains(&(4, 3)));
+        assert!(!points.contains(&(2, 1)));
+    }
+
+    #[test]
+    fn filled_rect_covers_area() {
+        assert_eq!(rect((2, 2), (0, 0), true).len(), 9);
+    }
+
+    #[test]
+    fn filled_cirle_contains_center() {
+        let points = circle((10, 10), 4, true);
+        assert!(points.contains(&(10, 10)));
+        assert!(points.contains(&(10, 6)));
+        assert!(points
+    .iter()
+                .all(|(x, y)| x.abs_diff(10).max(y.abs_diff(10)) <= 4);
+    }
+
+    #[test]
+    fn outline_circle_has_no_centre() {
+        let points = circle((10, 10), 5, false);
+        assert!(!points.contains(&(10, 10)));
+        assert!(points.contains(&(10, 5)));
+        assert!(points.contains(&(15, 10)));
+    }
+}

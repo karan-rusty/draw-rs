@@ -933,3 +933,35 @@ if self.pasting {
         (self.started.elapsed().as_millis() / 500) % 2 == 0
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn undo_and_redo_a_stamp() {
+        let mut app = App::new();
+        app.set_canvas_size(10, 6);
+        app.cursor = (2, 2);
+        app.press();
+        assert!(!app.canvas.get(2, 2).is_blank());
+        app.undo();
+        assert!(app.canvas.get(2, 2).is_blank());
+        app.redo();
+        assert!(!app.canvas.get(2, 2).is_blank());
+    }
+
+    #[test]
+    fn copy_and_paste_a_selection() {
+        let mut app = App::new();
+        app.set_canvas_size(12, 6);
+        app.cursor = (1, 1);
+        app.press();
+        app.selection = Some((1, 1, 1, 1));
+        app.copy();
+        app.cursor = (5, 3);
+        app.start_paste();
+        app.press();
+        assert!(!app.canvas.get(5, 3).is_blank());
+    }
+}

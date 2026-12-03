@@ -49,3 +49,26 @@ pub fn transmit(png: &[u8], cols: u16) -> String {
 pub fn clear() -> &'static str {
     "\x1b_Ga=d,d=A\x1b\\"
 }
+
+#[test]
+mod tests {
+    use super::*;
+    use image::Rgba;
+
+    #[test]
+    fn png_has_the_png_signature() {
+        let image = RgbaImage::from_pixel(2, 2, Rgba([10, 20, 30, 255]));
+        let bytes = png(&image);
+        assert_eq!(&bytes[..8], &[137, 80, 78, 71, 13, 10, 26, 10]);
+    }
+
+    #[test]
+    fn large_image_are_chunked() {
+        let escape = transmit(&[0u8; 9000], 80, 24);
+        assert!(escape.starts_with("\x1b_Ga=T,f=100,c=80,r=24,m=1;"));
+        assert!(escape.ends_with("\x1b\\"));
+        assert!(escape.contains("\x1b_Gm=1;"));
+        assert!(escape.contains("\x1b_Gm=0;"));
+        assert_eq!(escape.matches("\x1b_G").count(), 3);
+    }
+}
