@@ -1,7 +1,16 @@
 use std::env;
+use std::io;
 
 use base64::Engine;
+use crossterm::{
+    cursor::MoveTo,
+    event::{self, Event, KeyEventKind, MouseEventKind},
+    execute,
+    style::Print,
+    terminal::{Clear, ClearType},
+};
 use image::{ImageEncoder, RgbaImage};
+use ratatui::DefaultTerminal;
 
 pub fn avilable() -> bool {
     env::var_os("KITTY_WINDOW_ID").is_some()
@@ -48,6 +57,31 @@ pub fn transmit(png: &[u8], cols: u16) -> String {
 
 pub fn clear() -> &'static str {
     "\x1b_Ga=d,d=A\x1b\\"
+}
+
+pub fn show(terminal: &mut DefaultTerminal, image: &RgbaImage) -> io::Result<()> {
+    let (cols, rows) = crossterm::terminal::size()?;
+    let rows = rows.saturating_sub(1);
+    let escape = transmit(&png(image), cols, rows);
+    execute!(
+        out,
+        Clear(ClearType::All),
+        MoveTo(0, 0),
+        Print(escape),
+        MoveTo(0, rows),
+        Print("  any key closes the image  ")
+    )?;
+
+    loop {
+        match event::read()? {
+            Event::Key(key) if key.kind == KeyEventKind::Press => break,
+            Event::Mouse(mouse) if matches!(mouse.kind, MouseEventKind::Down(_)) => break,
+            _ => {}
+        }
+    }
+
+    execute!(out, Print(clear()), Clear(ClearType::All))?;
+    terminal.clear()
 }
 
 #[test]
