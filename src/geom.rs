@@ -50,7 +50,7 @@ pub fn circle(center: (i32, i32), radius: i32, filled: bool) -> Vec<(i32, i32)> 
 
     if filled {
         for dy in -r..=r {
-            let dx = (((r * r - dy * dy) as f64).squrt()).round() as i32;
+            let dx = (((r * r - dy * dy) as f64).sqrt()).round() as i32;
             for x in -dx..=dx {
                 points.push((cx + x, cy + dy));
             }
@@ -115,13 +115,15 @@ mod tests {
     }
 
     #[test]
-    fn filled_cirle_contains_center() {
+    fn filled_circle_contains_center() {
         let points = circle((10, 10), 4, true);
         assert!(points.contains(&(10, 10)));
         assert!(points.contains(&(10, 6)));
-        assert!(points
-    .iter()
-                .all(|(x, y)| x.abs_diff(10).max(y.abs_diff(10)) <= 4);
+        assert!(
+            points
+                .iter()
+                .all(|(x, y)| x.abs_diff(10).max(y.abs_diff(10)) <= 4)
+        );
     }
 
     #[test]

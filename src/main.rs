@@ -32,12 +32,18 @@ fn run(terminal: &mut DefaultTerminal) -> io::Result<()> {
         terminal.draw(|frame| ui::draw(frame, &mut app))?;
 
         if event::poll(FRAME)? {
-            input::handle(&mut app, event::read()?);
+            // Drain everything that is queued so fast drags don't lag behind redraws.
+            loop {
+                input::handle(&mut app, event::read()?);
+                if app.quit || app.preview_requested || !event::poll(Duration::ZERO)? {
+                    break;
+                }
+            }
         }
         if std::mem::take(&mut app.preview_requested)
             && let Some(image) = &app.image
         {
-            Kitty::show(terminal, image)?;
+            kitty::show(terminal, image)?;
         }
     }
     Ok(())

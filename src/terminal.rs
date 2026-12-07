@@ -8,7 +8,7 @@ use ratatui::DefaultTerminal;
 
 pub fn init() -> io::Result<DefaultTerminal> {
     let terminal = ratatui::try_init()?;
-    execute!(stdout(), EnalbeMouseCapture)?;
+    execute!(stdout(), EnableMouseCapture)?;
 
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {

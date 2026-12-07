@@ -19,7 +19,7 @@ impl Rgb {
             .collect::<Option<Vec<u8>>>()?;
         match digits[..] {
             [r, g, b] => Some(Self(r * 17, g * 17, b * 17)),
-            [r1, r0, g1, g0, b1, b0] => Some(Self(r1 * 16 + u0, g1 * 16 + b0)),
+            [r1, r0, g1, g0, b1, b0] => Some(Self(r1 * 16 + r0, g1 * 16 + g0, b1 * 16 + b0)),
             _ => None,
         }
     }
@@ -82,8 +82,10 @@ mod tests {
     #[test]
     fn parses_short_and_long_hex() {
         assert_eq!(Rgb::parse("#fa0"), Some(Rgb(255, 170, 0)));
-        assert_eq!(Rgb::parse("89b4fa"), Some(Rgb(0x89, 0xb4, 0xf1)));
+        assert_eq!(Rgb::parse("89b4fa"), Some(Rgb(0x89, 0xb4, 0xfa)));
         assert_eq!(Rgb::parse("#12345"), None);
+        assert_eq!(Rgb::parse("#zzz"), None);
+        let c = Rgb(18, 171, 254);
         assert_eq!(Rgb::parse(&c.hex()), Some(c));
     }
 }
